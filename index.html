@@ -103,7 +103,7 @@ body.granted .bulk .lamps i.r{background:var(--ok);box-shadow:0 0 8px var(--ok);
 #stats{position:fixed;left:8px;bottom:8px;z-index:99;max-width:calc(100vw - 16px);padding:6px 8px;border-radius:6px;background:rgba(0,0,0,.72);color:#9ef;font:11px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;pointer-events:none}
 #beat{position:fixed;inset:0;z-index:44;pointer-events:none;opacity:0;mix-blend-mode:screen;background:radial-gradient(80% 80% at 50% 50%,rgba(230,242,255,.95),rgba(120,170,255,.35) 60%,rgba(120,170,255,0) 100%)}
 #shatter{position:fixed;inset:0;width:100%;height:100%;z-index:70;pointer-events:none}
-#flash{position:fixed;inset:0;z-index:49;pointer-events:none;opacity:0;background:radial-gradient(60% 70% at 50% 50%,rgba(220,236,255,.9),rgba(10,45,148,.3) 50%,transparent 80%)}
+#flash{position:fixed;inset:0;z-index:51;pointer-events:none;opacity:0;mix-blend-mode:screen;background:radial-gradient(55% 75% at 50% 50%,rgba(120,175,240,.55),rgba(23,80,190,.22) 55%,transparent 85%)}   /* over the door, soft and blue: light pours in, never a hard white slit in the seam */
 
 /* ---------- lock + biometric ---------- */
 #lock{position:fixed;left:50%;top:50%;width:min(360px,74vw);aspect-ratio:1;transform:translate(-50%,-50%);z-index:60}
@@ -111,7 +111,7 @@ body.granted .bulk .lamps i.r{background:var(--ok);box-shadow:0 0 8px var(--ok);
 #core{position:absolute;left:50%;top:50%;width:46%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;
   background:radial-gradient(circle at 50% 40%,#17355F,#091C56 70%);box-shadow:inset 0 0 0 1px rgba(23,189,224,.3),inset 0 0 30px rgba(23,189,224,.12),0 0 0 10px rgba(5,11,34,.8),0 0 40px rgba(23,189,224,.15);
   display:grid;place-items:center;overflow:hidden;touch-action:none;-webkit-tap-highlight-color:transparent}
-#core .glyph{width:44%;color:var(--ink);transition:opacity .4s var(--ease)}
+#core .glyph{width:40%;height:auto;overflow:visible;filter:drop-shadow(0 0 10px rgba(99,164,212,.35));color:var(--ink);transition:opacity .4s var(--ease)}
 #core .fp{position:absolute;inset:9%;width:82%;height:82%;opacity:0}
 #core .fp path{fill:none;stroke:var(--cyan);stroke-width:1.35;stroke-linecap:round}
 #core .scanline{position:absolute;left:8%;right:8%;height:2px;top:50%;opacity:0;background:linear-gradient(90deg,transparent,#B8D8F4,transparent);box-shadow:0 0 14px 2px rgba(23,189,224,.6)}
@@ -144,11 +144,7 @@ body.tapped .lock-caption .t1{animation:none;border-color:rgba(184,216,244,.35);
 @media (max-aspect-ratio:9/10){ #lock{width:calc(var(--sockR,180px) * 1.55)} .lock-caption{top:calc(50% + var(--sockR,180px) + 20px)} .readout{top:calc(50% + var(--sockR,180px) + 112px);line-height:1.75} }
 @media (max-width:760px) and (max-aspect-ratio:9/10){ .readout{display:none} }   /* phones: lock, one pill, one status line */
 @media (max-height:500px) and (min-aspect-ratio:9/10){ #lock{width:min(220px,46vh)} .lock-caption{top:calc(100% + 8px)} .lock-caption .t1{padding:8px 16px;font-size:13px} .lock-caption .t2{display:none}
-  .readout{left:calc(100% + 36px);top:50%;transform:translateY(-50%);width:230px;text-align:left;line-height:1.7} #skip{bottom:calc(10px + var(--sab))} .bulk{height:38px} }
-#skip{position:fixed;right:calc(28px + var(--sar));bottom:calc(66px + var(--sab));z-index:61;color:var(--muted);padding:10px 4px}
-#skip:hover{color:var(--ink)}
-/* narrow screens: the scan readout sits under the lock, so the skip link moves up under the top bar */
-@media (max-width:760px) and (max-aspect-ratio:9/10){ #skip{top:calc(50px + var(--sat));bottom:auto;right:calc(14px + var(--sar))} }
+  .readout{left:calc(100% + 36px);top:50%;transform:translateY(-50%);width:230px;text-align:left;line-height:1.7} .bulk{height:38px} }
 
 /* ---------- HUD: SKAI logo plate + sound pill (sits above the letterbox) ---------- */
 .hud{position:fixed;z-index:20;opacity:0;pointer-events:none}
@@ -364,7 +360,7 @@ body.finale #sound{opacity:0;pointer-events:none}
     <g class="ring r4"><circle cx="200" cy="200" r="128" fill="none" stroke="rgba(184,216,244,.12)" stroke-width="10" stroke-dasharray="2 6"/></g>
   </svg>
   <button id="core" aria-label="Tap to scan in and open the bay door">
-    <svg class="glyph" viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" d="M24 25.5C18.6 19.6 10.8 15.6 2 15.2c7.4 2.6 13.6 7.1 18 13.2L17.6 41 24 34.6 30.4 41 28 28.4c4.4-6.1 10.6-10.6 18-13.2-8.8.4-16.6 4.4-22 10.3Z"/></svg>
+    <svg class="glyph" viewBox="-1 -1 58.5 16.8" aria-hidden="true"><path d="M10.2807 14.695L1.45926 14.7157C0.79988 14.717 0.410717 13.9981 0.371929 13.5198C0.325385 12.9509 0.608532 12.0911 1.32739 12.0834L10.1967 11.989C11.0565 11.9799 11.5194 11.0995 11.5245 10.3909C11.5297 9.6514 11.0565 8.80585 10.2019 8.7955L3.7658 8.71405C2.17036 8.69337 0.814103 7.36296 0.303406 6.04291C-0.308138 4.46039 0.0254307 2.72661 1.11793 1.53973C1.90531 0.683824 2.85689 0.0787397 4.05541 0.0800326L12.9234 0.0877897C13.6733 0.0877897 14.1336 0.894565 14.0819 1.4893C14.0159 2.24436 13.4703 2.76798 12.6545 2.77315L3.92483 2.8197C3.10772 2.82358 2.67976 3.72861 2.67201 4.37118C2.66425 5.0965 3.08962 6.00542 3.94164 6.01576L10.2096 6.09851C11.756 6.1192 13.2376 7.17808 13.8181 8.58864C14.3689 9.92808 14.3081 11.3994 13.5221 12.6975C12.9493 13.6439 11.7198 14.6924 10.2807 14.6963V14.695Z" fill="currentColor"/><path d="M25.5831 7.31571L30.3565 12.4227C30.8737 12.976 30.9319 13.6936 30.5362 14.2392C30.1729 14.7409 29.2007 15.0253 28.69 14.4862L23.2042 8.68877L20.6417 8.70945L20.5912 13.7272C20.5835 14.4306 19.8633 14.7525 19.2841 14.746C18.7191 14.7409 17.9718 14.3323 17.9705 13.5941L17.9434 1.44204C17.9421 0.66113 18.4838 0.124573 19.16 0.0508773C19.7896 -0.0163537 20.5938 0.40384 20.6003 1.1576L20.6468 6.08745L23.2895 6.07064L25.5288 3.64515L28.3849 0.627508C28.8981 0.0844878 29.6028 -0.211582 30.2738 0.277136C30.8246 0.677936 30.9655 1.54547 30.4949 2.21132L25.5831 7.31571Z" fill="currentColor"/><path d="M42.0452 3.66064L36.2349 14.0556C35.8729 14.7033 35.1476 14.9296 34.5761 14.6788C33.9865 14.4202 33.5172 13.6108 33.8896 12.9346L40.4782 0.988211C40.826 0.358567 41.3522 0.0133594 41.9793 0.000430323C42.6038 -0.0124987 43.2179 0.265472 43.5695 0.893824L50.1647 12.7071C50.5655 13.4259 50.3508 14.1745 49.7483 14.5611C49.1058 14.9723 48.2744 14.7318 47.8788 14.0297L42.0465 3.66322L42.0452 3.66064Z" fill="#63A4D4"/><path d="M56.5422 13.249C56.5447 14.1166 56.0483 14.6635 55.3591 14.7527C54.67 14.8419 53.8529 14.3997 53.8516 13.5606L53.8348 1.45902C53.8348 0.662592 54.3003 0.138971 54.9726 0.0497602C55.6436 -0.0394502 56.5021 0.345832 56.5047 1.17717L56.5422 13.249Z" fill="#63A4D4"/><path d="M42.0526 14.7181C43.0837 14.7181 43.9196 13.8822 43.9196 12.8511C43.9196 11.8201 43.0837 10.9842 42.0526 10.9842C41.0215 10.9842 40.1857 11.8201 40.1857 12.8511C40.1857 13.8822 41.0215 14.7181 42.0526 14.7181Z" fill="currentColor"/></svg>
     <svg class="fp" viewBox="0 0 120 120" aria-hidden="true"><defs><clipPath id="fpc"><circle cx="60" cy="60" r="50"/></clipPath></defs><g id="fpg" clip-path="url(#fpc)"></g></svg>
     <span class="scanline"></span>
     <span class="core-pulse"></span>
@@ -411,7 +407,6 @@ body.finale #sound{opacity:0;pointer-events:none}
     <div class="bf-sk-body"><div class="bf-track" aria-hidden="true"><i></i></div><ol class="bf-groups" id="bfGroups"></ol></div>
   </div>
 </section>
-<button id="skip" class="mono">Skip intro →</button>
 
 <!-- HUD -->
 <header id="top" class="hud">

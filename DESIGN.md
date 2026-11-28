@@ -42,7 +42,7 @@ A launch-bay boarding sequence that plays like a short film. One tap scans the v
 - Tagline and badge sit left (desktop) or bottom (portrait); the planet sits right/top. Never centre text over a planet.
 - The skill cue sits at the planet's lower right (`CUE_SPOT` in main.js), closer to the camera than the planet, clear of the letterbox and the rocket's orbit.
 - Letterbox bars (11% landscape, 13% portrait of the *visible* height, `--lbh`, set from `innerHeight` so mobile toolbars don't hide them) for the whole tour; they open at the finale. The logo plate and Sound pill sit on the top bar.
-- Safe areas: `viewport-fit=cover`; the logo plate, Sound pill, tagline, finale and skip link add `env(safe-area-inset-*)`.
+- Safe areas: `viewport-fit=cover`; the logo plate, Sound pill, tagline and finale add `env(safe-area-inset-*)`.
 - Breakpoints: portrait = aspect < 0.9 (text bottom, planet top); ≤760px wide or ≤500px tall = compact HUD; ≤500px tall landscape = phone landscape (lock sized by height with the readout beside it, smaller badge and finale); ≤700px tall portrait = small phone (smaller lock).
 
 ## Motion grammar

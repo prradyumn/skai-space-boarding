@@ -373,8 +373,7 @@ function initLock() {
     .from('.ring', { scale: .6, opacity: 0, duration: 1.4, stagger: .08, svgOrigin: '200 200' }, .2)
     .from('#core', { scale: .7, opacity: 0, duration: 1.2 }, .35)
     .from('.lock-caption > *', { y: 10, opacity: 0, duration: 1, stagger: .08 }, .6)
-    .add(startNudge, 1.4)
-    .from('#skip', { opacity: 0, duration: 1 }, 1);
+    .add(startNudge, 1.4);
 
   const core = $('#core');
   const down = e => {
@@ -385,7 +384,6 @@ function initLock() {
   // one tap: the fingerprint draws, scans by itself, and the door opens
   core.addEventListener('pointerdown', down);
   core.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) down(e); });
-  $('#skip').addEventListener('click', () => { Sound.init(); if (briefTl) return finishBriefing(); grant(true); });
 }
 
 // until the first tap, a finger taps the sensor every few seconds: press, ripple, release
@@ -2411,14 +2409,13 @@ async function openDoor() {
   if (rocket) { rocket.visible = true; R.mode = 'intro'; }
   const tl = gsap.timeline();
   if (REDUCED || !renderer) {
-    tl.to('#lock, #skip', { opacity: 0, duration: .4 })
+    tl.to('#lock', { opacity: 0, duration: .4 })
       .to('#door', { opacity: 0, duration: .6 })
       .add(() => { state.intro = 1; state.rIntro = 1; afterDoor(); });
     return;
   }
   ringSpin.forEach(t => gsap.to(t, { timeScale: 14, duration: .6, ease: 'power2.in' }));
-  tl.to('#skip', { opacity: 0, duration: .3 }, 0)
-    .to('.lock-caption, .readout', { opacity: 0, y: 8, duration: .4, ease: 'power2.in' }, 0)
+  tl.to('.lock-caption, .readout', { opacity: 0, y: 8, duration: .4, ease: 'power2.in' }, 0)
     .to('.r1', { scale: 1.7, opacity: 0, duration: .9, ease: 'power3.in', svgOrigin: '200 200' }, .1)
     .to('.r2', { scale: 1.45, opacity: 0, duration: .9, ease: 'power3.in', svgOrigin: '200 200' }, .15)
     .to('.r3, #prog', { scale: 1.25, opacity: 0, duration: .9, ease: 'power3.in', svgOrigin: '200 200' }, .2)
@@ -2430,9 +2427,9 @@ async function openDoor() {
     .to('#door', { scale: 1.22, duration: 2.3, ease: 'power2.in', transformOrigin: '50% 50%' }, .7)
     .to('.door-half.l', { xPercent: -100, duration: 2.1, ease: 'expo.inOut' }, .8)
     .to('.door-half.r', { xPercent: 100, duration: 2.1, ease: 'expo.inOut' }, .8)
-    .fromTo('#flash', { opacity: 0 }, { opacity: .85, duration: .5, ease: 'power2.in' }, 1.0)
+    .fromTo('#flash', { opacity: 0 }, { opacity: .7, duration: .7, ease: 'sine.inOut' }, 1.15)
     .add(() => Sound.play('sfx-impact', { vol: .45 }), 1.05)
-    .to('#flash', { opacity: 0, duration: 1.4, ease: 'power2.out' }, 1.5)
+    .to('#flash', { opacity: 0, duration: 1.5, ease: 'power2.out' }, 1.85)
     .to(state, { warp: 1, duration: .9, ease: 'power2.in' }, 1.0)
     .to(state, { intro: 1, duration: 3.6, ease: 'expo.out' }, 1.3)
     .to(state, { rIntro: 1, duration: 4.2, ease: 'power2.inOut' }, 1.1)
@@ -2442,7 +2439,7 @@ async function openDoor() {
 }
 
 function afterDoor() {
-  $('#door').style.display = 'none'; $('#lock').style.display = 'none'; $('#skip').style.display = 'none';
+  $('#door').style.display = 'none'; $('#lock').style.display = 'none';
   state.inSpace = true;
   if (renderer && R.mode === 'intro') { R.mode = 'hover'; }
   if (bird.userData) { bird.visible = true; bird.userData.u = .3; bird.userData.hist.length = 0; }
