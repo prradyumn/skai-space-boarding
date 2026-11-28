@@ -107,6 +107,10 @@ body.granted .bulk .lamps i.r{background:var(--ok);box-shadow:0 0 8px var(--ok);
 
 /* ---------- lock + biometric ---------- */
 #lock{position:fixed;left:50%;top:50%;width:min(360px,74vw);aspect-ratio:1;transform:translate(-50%,-50%);z-index:60}
+/* the whole scanner is the tap target: a round hit area the size of the door socket sits under the rings and core */
+#lock{cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+#lock:before{content:"";position:absolute;left:50%;top:50%;width:max(100%,calc(var(--sockR,180px) * 2));aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%}
+body.tapped #lock{cursor:default}
 #lock svg.rings{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 #core{position:absolute;left:50%;top:50%;width:46%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;
   background:radial-gradient(circle at 50% 40%,#17355F,#091C56 70%);box-shadow:inset 0 0 0 1px rgba(23,189,224,.3),inset 0 0 30px rgba(23,189,224,.12),0 0 0 10px rgba(5,11,34,.8),0 0 40px rgba(23,189,224,.15);

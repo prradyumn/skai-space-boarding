@@ -381,8 +381,8 @@ function initLock() {
     Sound.unlock();
     if (lockState.phase === 'idle') toBiometric();
   };
-  // one tap: the fingerprint draws, scans by itself, and the door opens
-  core.addEventListener('pointerdown', down);
+  // one tap anywhere on the scanner (core, rings, socket or the "Tap to scan in" pill): the fingerprint draws, scans by itself, and the door opens
+  $('#lock').addEventListener('pointerdown', down);
   core.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) down(e); });
 }
 
