@@ -34,7 +34,7 @@ index.html            Markup + all CSS (design tokens at the top of <style>)
 src/config.js         CONTENT: SKILLS (names, colours, 3D cue) and one tagline + skill per planet, tour timing
 public/brand/         SKAI Space wordmark SVGs, exported from the Figma file
 public/fonts/         Chakra Petch 500-700 and Inter 400-600 (latin, woff2, OFL licences included)
-public/audio/         ElevenLabs voice-over (vo-*) and sound design (sfx-*, amb-space loop): Ogg Opus (used by modern browsers) + MP3 fallback
+public/audio/         ElevenLabs voice-over (vo-*) and sound design (sfx-*, amb-space loop): Ogg Opus (Chromium, Firefox) + MP3 (Safari, iOS, and fallback)
 public/earth/         Earth day / night-lights / cloud maps as WebP (NASA, public domain; see CREDITS.txt)
 public/og.jpg         1200x630 link-preview image · public/favicon.svg
 vercel.json           Vercel build settings, cache headers and security headers (CSP)

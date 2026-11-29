@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
 const path = require('path');
 (async () => {
   const file = 'file://' + path.resolve(__dirname, '../dist-single/skai-space.html');
-  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] });
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist', '--mute-audio'] });
   const errors = [];
   for (const [w, h, tag] of [[1440, 900, 'desktop'], [390, 844, 'mobile']]) {
     const p = await b.newPage({ viewport: { width: w, height: h }, reducedMotion: 'reduce' });

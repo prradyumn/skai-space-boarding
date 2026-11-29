@@ -57,26 +57,65 @@ const Sound = {
       // buses: music ducks under the voice-over
       this.bus = {};
       [['music', .55], ['sfx', 1.1], ['vo', 1.7]].forEach(([k, v]) => { const g = this.ctx.createGain(); g.gain.value = v; g.connect(this.master); this.bus[k] = g; });
-      Object.keys(this.raw).forEach(k => this.decode(k));
+      this.pump();   // anything still waiting for a decoder (browsers without OfflineAudioContext)
     } catch (e) { this.ctx = null; }
   },
-  /* ElevenLabs voice-over and sound effects (public/audio). Fetched in the background after boot,
-     decoded once audio is allowed (first tap). Anything missing falls back to the synth sounds. */
-  FILES: ['amb-space', 'sfx-scan', 'sfx-granted', 'sfx-door', 'sfx-warp', 'sfx-flyby', 'sfx-finale',
-    'sfx-mechanics', 'sfx-electronics', 'sfx-robotics', 'sfx-ai', 'sfx-design', 'sfx-entrepreneurship',
-    'vo-granted', 'vo-brief-dest', 'vo-brief-1', 'vo-brief-2', 'vo-brief-skills', 'sfx-scramble', 'sfx-route', 'vo-welcome',
-    'vo-1', 'vo-2', 'vo-3', 'vo-4', 'vo-5', 'vo-6', 'vo-closing', 'vo-finale', 'sfx-shatter', 'sfx-impact'],
-  raw: {}, lib: {},
-  // Ogg Opus where the browser can decode it, MP3 otherwise (older Safari); the offline single-file build embeds MP3 only
-  fmt: !window.SKAI_ASSETS && typeof Audio !== 'undefined' && new Audio().canPlayType('audio/ogg; codecs="opus"') ? 'ogg' : 'mp3',
-  load(k, fmt) {
-    return fetch(assetUrl(`audio/${k}.${fmt}`)).then(r => r.ok ? r.arrayBuffer() : null).then(b => { if (!b) return; this.raw[k] = { b, fmt }; if (this.ctx) this.decode(k); }).catch(() => {});
+  /* ElevenLabs voice-over and sound effects (public/audio), in the order they are needed. They are fetched and decoded
+     from the start of the page load (an OfflineAudioContext decodes before any tap is allowed), so every line is ready
+     when its moment comes. Anything that still fails falls back to the synth sounds. */
+  FILES: ['sfx-scan', 'sfx-granted', 'vo-granted', 'vo-brief-dest', 'sfx-scramble', 'vo-brief-1', 'vo-brief-2', 'sfx-route', 'vo-brief-skills',
+    'sfx-shatter', 'sfx-impact', 'sfx-door', 'sfx-warp', 'amb-space', 'vo-welcome', 'sfx-flyby',
+    'vo-1', 'sfx-mechanics', 'vo-2', 'sfx-electronics', 'vo-3', 'sfx-robotics', 'vo-4', 'sfx-ai', 'vo-5', 'sfx-design', 'vo-6', 'sfx-entrepreneurship',
+    'vo-closing', 'sfx-finale', 'vo-finale'],
+  raw: {}, lib: {}, queue: [], fetching: 0, decoding: 0, tries: {}, waits: [],
+  // Ogg Opus where it is safe, MP3 on Safari and every iPhone/iPad browser (WebKit's Opus decoding varies by version)
+  // and in the offline single-file build, which embeds MP3 only
+  fmt: (() => {
+    const ua = navigator.userAgent, webkit = /AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg|OPR|Android/.test(ua) || /iP(hone|ad|od)/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    return !window.SKAI_ASSETS && !webkit && typeof Audio !== 'undefined' && new Audio().canPlayType('audio/ogg; codecs="opus"') ? 'ogg' : 'mp3';
+  })(),
+  // a decoder that works before the first tap; its buffers play in the real context later
+  decoder() {
+    if (this.ctx) return this.ctx;
+    if (this.off === undefined) { try { const O = window.OfflineAudioContext || window.webkitOfflineAudioContext; this.off = O ? new O(1, 1, 44100) : null; } catch (e) { this.off = null; } }
+    return this.off;
   },
-  preload() { this.FILES.forEach(k => this.load(k, this.fmt)); },
+  preload() { if (this.started) return; this.started = true; this.queue = this.FILES.map(k => [k, this.fmt]); this.pump(); },
+  // at most 4 downloads and 2 decodes at a time, highest priority first: light on memory and bandwidth on phones
+  pump() {
+    while (this.fetching < 4 && this.queue.length) this.load(...this.queue.shift());
+    if (this.decoding >= 2 || !this.decoder()) return;
+    const k = this.FILES.find(f => this.raw[f]) || Object.keys(this.raw)[0];
+    if (k) { this.decode(k); this.pump(); }
+  },
+  load(k, fmt) {
+    this.fetching++;
+    fetch(assetUrl(`audio/${k}.${fmt}`)).then(r => r.ok ? r.arrayBuffer() : null).then(b => { if (b) this.raw[k] = { b, fmt }; else this.fail(k, fmt); })
+      .catch(() => this.fail(k, fmt)).finally(() => { this.fetching--; this.pump(); });
+  },
+  // Opus refused: get the MP3; a network or decode hiccup: one more try a moment later
+  fail(k, fmt) {
+    if (fmt === 'ogg') return this.queue.unshift([k, 'mp3']);
+    if ((this.tries[k] = (this.tries[k] || 0) + 1) <= 1) setTimeout(() => { this.queue.push([k, fmt]); this.pump(); }, 1500);
+  },
   decode(k) {
-    const r = this.raw[k]; if (!r || this.lib[k]) return; delete this.raw[k];
-    const ok = buf => { this.lib[k] = buf; }, bad = () => { if (r.fmt === 'ogg') this.load(k, 'mp3'); };   // reports Opus support but can't decode it: fall back
-    try { const pr = this.ctx.decodeAudioData(r.b, ok, bad); if (pr && pr.catch) pr.catch(() => {}); } catch (e) { bad(); }   // callback form also works on old iOS
+    const r = this.raw[k], d = this.decoder(); if (!r || !d) return; delete this.raw[k];
+    if (this.lib[k]) return;
+    this.decoding++;
+    let settled = false;
+    const end = () => { if (settled) return false; settled = true; this.decoding--; this.pump(); return true; };
+    const ok = buf => { if (!end()) return; this.lib[k] = buf; this.waits = this.waits.filter(w => !w(k)); },
+      bad = () => { if (end()) this.fail(k, r.fmt); };
+    setTimeout(bad, 10000);   // a decode that never answers (seen on some WebKit builds) must not block the queue
+    try { const pr = d.decodeAudioData(r.b, ok, bad); if (pr && pr.catch) pr.catch(bad); } catch (e) { bad(); }   // callback form also works on old iOS
+  },
+  // resolves once all the given sounds are decoded, or after ms, whichever comes first
+  ready(keys, ms) {
+    return new Promise(res => {
+      const left = new Set(keys.filter(k => !this.lib[k])); if (!left.size) return res();
+      const w = k => { left.delete(k); if (!left.size) { res(); return true; } return false; };
+      this.waits.push(w); setTimeout(() => { this.waits = this.waits.filter(x => x !== w); res(); }, ms);
+    });
   },
   /* Phones only allow sound to start inside a finished tap (pointerup/touchend/click), not on pointerdown,
      so every such gesture resumes the context and plays one silent sample (that completes the unlock on iOS). */
@@ -98,10 +137,16 @@ const Sound = {
     if (this.tag && this.tag.paused && !document.hidden) this.tag.play().catch(() => {});
   },
   get blocked() { return !!(this.on && this.ctx && this.ctx.state !== 'running'); },
-  has(k) { return !!(this.ctx && this.lib[k]); },
+  has(k) { return !!(this.ctx && this.bus && this.lib[k]); },
   dur(k) { return this.has(k) && this.on ? this.lib[k].duration : 0; },
   play(k, { bus = 'sfx', vol = 1, when = 0, loop = false } = {}) {
-    if (!this.has(k)) return null;
+    if (!this.has(k)) {
+      if (bus === 'vo' && this.ctx && !this.lib[k]) {   // voice lines have no synth fallback: if the file is a moment late, play it when it lands
+        const t0 = performance.now();
+        this.waits.push(d => { if (d !== k) return false; if (performance.now() - t0 < 1200) this.play(k, { bus, vol, when: 0, loop }); return true; });
+      }
+      return null;
+    }
     const s = this.ctx.createBufferSource(), g = this.ctx.createGain(), t = this.ctx.currentTime + when;
     s.buffer = this.lib[k]; s.loop = loop; g.gain.value = vol; s.connect(g).connect(this.bus[bus]); s.start(t);
     if (bus === 'vo') {   // duck the music under the voice
@@ -537,23 +582,9 @@ function panelSnapshot(el, R) {
   });
   const t = new CanvasTexture(cv); t.colorSpace = SRGBColorSpace; return t;
 }
-function shatterPanel(el) {
-  const R = el.getBoundingClientRect(); if (R.width < 20) return false;
-  let r2, cv;
-  try {
-    cv = document.createElement('canvas'); cv.id = 'shatter'; document.body.appendChild(cv);
-    r2 = new WebGLRenderer({ canvas: cv, alpha: true, antialias: false, powerPreference: 'high-performance' });
-  } catch (e) { cv?.remove(); return false; }
-  r2.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)); r2.setSize(innerWidth, innerHeight); r2.outputColorSpace = SRGBColorSpace;
-  const sc = new Scene(), fov = 35, cam = new PerspectiveCamera(fov, innerWidth / innerHeight, 1, 6000);
-  cam.position.z = innerHeight / 2 / Math.tan(fov * Math.PI / 360);   // 1 world unit = 1 CSS pixel on the z = 0 plane
-  const tex = panelSnapshot(el, R), cell = innerWidth < 600 ? 12 : 15;
-  const cols = Math.ceil(R.width / cell), rows = Math.ceil(R.height / cell), n = cols * rows;
-  const geo = new BoxGeometry(cell * 1.01, cell * 1.01, cell * .6);   // edge to edge at first, so the panel reads as whole
-  const aUV = new Float32Array(n * 2), aSeed = new Float32Array(n * 3), m = new Object3D();
-  const cx = R.left + R.width / 2, cy = R.top + R.height / 2, maxD = Math.hypot(R.width, R.height) / 2;
-  const mesh = new InstancedMesh(geo, new ShaderMaterial({
-    uniforms: { map: { value: tex }, cellUV: { value: new Vector2(cell / R.width, cell / R.height) }, time: { value: 0 }, center: { value: new Vector2(cx - innerWidth / 2, innerHeight / 2 - cy) } },
+function shatterMaterial() {
+  return new ShaderMaterial({
+    uniforms: { map: { value: null }, cellUV: { value: new Vector2() }, time: { value: 0 }, center: { value: new Vector2() } },
     vertexShader: `attribute vec2 aUV;attribute vec3 aSeed;uniform float time;uniform vec2 center;varying vec2 vUv;varying vec2 vCell;varying float vFront,vT;
       mat3 rot(vec3 a,float g){a=normalize(a);float s=sin(g),c=cos(g),o=1.-c;return mat3(o*a.x*a.x+c,o*a.x*a.y+a.z*s,o*a.z*a.x-a.y*s,o*a.x*a.y-a.z*s,o*a.y*a.y+c,o*a.y*a.z+a.x*s,o*a.z*a.x+a.y*s,o*a.y*a.z-a.x*s,o*a.z*a.z+c);}
       void main(){
@@ -579,7 +610,43 @@ function shatterPanel(el) {
         gl_FragColor=vec4(col,1.-smoothstep(.7,1.,vT));
       }`,
     transparent: true, depthWrite: true   // depth keeps side faces behind their neighbours' fronts
-  }), n);
+  });
+}
+let shatterKit = null;
+function prepShatter() {
+  if (shatterKit !== null) return shatterKit;
+  shatterKit = false;
+  if (REDUCED) return false;
+  let cv;
+  try {
+    cv = document.createElement('canvas'); cv.id = 'shatter'; cv.style.visibility = 'hidden'; document.body.appendChild(cv);
+    const r2 = new WebGLRenderer({ canvas: cv, alpha: true, antialias: false, powerPreference: 'high-performance' });
+    r2.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)); r2.setSize(innerWidth, innerHeight); r2.outputColorSpace = SRGBColorSpace;
+    cv.addEventListener('webglcontextlost', () => { if (shatterKit && !shatterKit.live) { shatterKit = null; cv.remove(); } });   // made again if needed
+    const mat = shatterMaterial();
+    const geo = new BoxGeometry(1, 1, 1); geo.setAttribute('aUV', new InstancedBufferAttribute(new Float32Array(2), 2)); geo.setAttribute('aSeed', new InstancedBufferAttribute(new Float32Array(3), 3));
+    const sc = new Scene(), cam = new PerspectiveCamera(); sc.add(new InstancedMesh(geo, mat, 1));
+    r2.compile(sc, cam); r2.render(sc, cam); geo.dispose();
+    shatterKit = { cv, r2, mat };
+  } catch (e) { cv?.remove(); }
+  return shatterKit;
+}
+function shatterPanel(el) {
+  const R = el.getBoundingClientRect(); if (R.width < 20) return false;
+  const kit = prepShatter(); if (!kit) return false;
+  const { cv, r2 } = kit; kit.live = true;
+  r2.setSize(innerWidth, innerHeight); cv.style.visibility = '';
+  const sc = new Scene(), fov = 35, cam = new PerspectiveCamera(fov, innerWidth / innerHeight, 1, 6000);
+  cam.position.z = innerHeight / 2 / Math.tan(fov * Math.PI / 360);   // 1 world unit = 1 CSS pixel on the z = 0 plane
+  const tex = panelSnapshot(el, R), cell = innerWidth < 600 ? 12 : 15;
+  const cols = Math.ceil(R.width / cell), rows = Math.ceil(R.height / cell), n = cols * rows;
+  const geo = new BoxGeometry(cell * 1.01, cell * 1.01, cell * .6);   // edge to edge at first, so the panel reads as whole
+  const aUV = new Float32Array(n * 2), aSeed = new Float32Array(n * 3), m = new Object3D();
+  const cx = R.left + R.width / 2, cy = R.top + R.height / 2, maxD = Math.hypot(R.width, R.height) / 2;
+  const u = kit.mat.uniforms;
+  u.map.value = tex; u.cellUV.value.set(cell / R.width, cell / R.height); u.time.value = 0; u.center.value.set(cx - innerWidth / 2, innerHeight / 2 - cy);
+  const mesh = new InstancedMesh(geo, kit.mat, n);
+
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const i = r * cols + c, px = R.left + (c + .5) * cell, py = R.top + (r + .5) * cell;
     m.position.set(px - innerWidth / 2, innerHeight / 2 - py, 0); m.updateMatrix(); mesh.setMatrixAt(i, m.matrix);
@@ -589,7 +656,7 @@ function shatterPanel(el) {
   }
   geo.setAttribute('aUV', new InstancedBufferAttribute(aUV, 2)); geo.setAttribute('aSeed', new InstancedBufferAttribute(aSeed, 3));
   sc.add(mesh);
-  const t0 = performance.now(), end = () => { tex.dispose(); geo.dispose(); mesh.material.dispose(); r2.dispose(); r2.forceContextLoss(); cv.remove(); };
+  const t0 = performance.now(), end = () => { tex.dispose(); geo.dispose(); kit.mat.dispose(); r2.dispose(); r2.forceContextLoss(); cv.remove(); };
   const tick = () => {
     const tt = (performance.now() - t0) / 1000; mesh.material.uniforms.time.value = tt;
     r2.render(sc, cam);
@@ -687,7 +754,10 @@ function grant(skipped) {
   gsap.to('#core .scanline', { opacity: 0, duration: .2 });
   if (!Sound.play('sfx-granted')) { Sound.blip(784, .18, 'sine', .14); Sound.blip(1175, .32, 'sine', .12, .12); }
   if (!skipped) Sound.vo('vo-granted', .25);
-  if (skipped) gsap.delayedCall(.1, openDoor); else gsap.delayedCall(.5, () => runBriefing(openDoor));
+  if (skipped) { gsap.delayedCall(.1, openDoor); return; }
+  // the briefing is timed to its voice lines: on a slow connection, give them up to 2 s more to arrive
+  const wait = Sound.on && Sound.ctx ? Sound.ready(['vo-brief-dest', 'vo-brief-1', 'vo-brief-2', 'vo-brief-skills'], 2000) : null;
+  Promise.all([new Promise(r => setTimeout(r, 500)), wait]).then(() => runBriefing(openDoor));
 }
 
 /* =====================================================================
@@ -750,14 +820,16 @@ function nebulaTexture(seed) {
 async function initThree() {
   const canvas = $('#gl');
   try {
-    renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    // no MSAA on the canvas: every frame is drawn into the composer's own targets first, so canvas multisampling
+    // only cost GPU memory (tens of MB at Retina sizes, which is what gets Safari tabs reloaded on iPhone)
+    renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   } catch (e) { document.body.classList.add('no-webgl'); return false; }
   // if the browser resets WebGL (GPU memory pressure, a driver hiccup, a phone backgrounding the tab),
   // ask for the context back and re-bake the sky and planets, whose render targets are wiped
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); state.ctxLost = true; });
   canvas.addEventListener('webglcontextrestored', async () => {
     await nextFrame();
-    bakeSky(); await bakePlanets(); renderer.compile(scene, camera);
+    await bakeSky(); await bakePlanets(); renderer.compile(scene, camera);
     state.ctxLost = false;
   });
   renderer.setSize(innerWidth, innerHeight);
@@ -769,7 +841,7 @@ async function initThree() {
   scene.add(camera);
   clock = { last: performance.now(), t: 0 };
 
-  for (const step of [buildStars, buildNebula, buildDust, buildPlanets, () => { buildSkillCues(); buildRings(); }, buildEarth, () => { buildWarp(); buildBird(); }, buildRocket, buildExhaust]) { step(); await nextFrame(); }
+  for (const step of [buildStars, buildNebula, buildDust, buildPlanets, () => { buildSkillCues(); buildRings(); }, buildEarth, () => { buildWarp(); buildBird(); }, buildRocket, buildExhaust]) { await step(); await nextFrame(); }
   const amb = new AmbientLight(0x6b86c9, .55); scene.add(amb);
   const dl = new DirectionalLight(0xffffff, 2.2); dl.position.copy(LIGHT).normalize(); scene.add(dl);
   const fill = new DirectionalLight(0x9db6ff, 1.1); fill.position.set(.6, -.2, .8); scene.add(fill);
@@ -916,7 +988,7 @@ function buildStars() {
   stars = new Points(g, m); scene.add(stars);
 }
 
-function buildNebula() {
+async function buildNebula() {
   // full-sky procedural nebula + galactic band, rendered once into a cube map
   const size = innerWidth < 760 ? 512 : 1024;
   const rt = new WebGLCubeRenderTarget(size);
@@ -954,14 +1026,24 @@ function buildNebula() {
   });
   const sky = new Mesh(new SphereGeometry(3000, 64, 32), skyMat); skyScene.add(sky);
   // re-runnable: render-target contents are wiped if the browser resets WebGL
-  bakeSky = () => {
-    cubeCam.update(renderer, skyScene);
+  // spread: one face per frame, so the heavy noise shader never freezes the page (the first bake runs while the lock is on screen)
+  bakeSky = async spread => {
+    if (cubeCam.coordinateSystem !== renderer.coordinateSystem) { cubeCam.coordinateSystem = renderer.coordinateSystem; cubeCam.updateCoordinateSystem(); }
+    cubeCam.updateMatrixWorld();
+    const mips = rt.texture.generateMipmaps; rt.texture.generateMipmaps = false;
+    for (let f = 0; f < 6; f++) {
+      if (f === 5) rt.texture.generateMipmaps = mips;   // mipmaps once, after the last face (as CubeCamera does)
+      renderer.setRenderTarget(rt, f); renderer.render(skyScene, cubeCam.children[f]);
+      if (spread) { renderer.setRenderTarget(null); await nextFrame(); await calm(); }
+    }
+    renderer.setRenderTarget(null);
     scene.background = rt.texture;
     // metals (rocket, gears, robot arm) reflect the real sky: one PMREM pass
     const pm = new PMREMGenerator(renderer); if (scene.environment) scene.environment.dispose();
+    if (spread) { pm.compileCubemapShader(); await nextFrame(); }
     scene.environment = pm.fromCubemap(rt.texture).texture; pm.dispose();
   };
-  bakeSky();
+  await bakeSky(true);
   scene.environmentIntensity = 2.4;
   // a distant spiral galaxy
   const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), r = mulberry(17);
@@ -1098,14 +1180,15 @@ const PLANET_SURFACE = /* glsl */`
 const UV_DIR = /* glsl */`vec3 uvDir(vec2 uv){float th=(1.-uv.y)*3.14159265;float ph=uv.x*6.28318531;return vec3(-cos(ph)*sin(th),cos(th),sin(ph)*sin(th));}`;
 async function bakePlanets(onStep) {
   const big = !Q.touch && renderer.capabilities.maxTextureSize >= 4096;
-  const W = big ? 3072 : 2048, CW = big ? 2048 : 1024, strips = Q.touch ? 4 : 2;
+  const W = big ? 3072 : 2048, CW = big ? 2048 : 1024, budget = Q.touch ? 4e5 : 8e5;   // pixels of noise shader per frame
   const sc = new Scene(), cam = new OrthographicCamera(-1, 1, 1, -1, 0, 1), quad = new Mesh(new PlaneGeometry(2, 2)); sc.add(quad);
   const vs = `varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`;
   const target = w => new WebGLRenderTarget(w, w / 2, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, wrapS: RepeatWrapping, anisotropy: 8, depthBuffer: false });
   // render in horizontal strips, one per frame, so a slow phone GPU never stalls for long
   const bake = async (rt, material) => {
+    const strips = Math.max(2, Math.ceil(rt.width * rt.height / budget));
     quad.material = material; const h = Math.ceil(rt.height / strips);
-    for (let k = 0; k < strips; k++) { rt.scissor.set(0, k * h, rt.width, h); rt.scissorTest = true; renderer.setRenderTarget(rt); renderer.render(sc, cam); await nextFrame(); }
+    for (let k = 0; k < strips; k++) { rt.scissor.set(0, k * h, rt.width, h); rt.scissorTest = true; renderer.setRenderTarget(rt); renderer.render(sc, cam); await nextFrame(); await calm(); }
     rt.scissorTest = false; renderer.setRenderTarget(null); material.dispose();
   };
   for (let i = 0; i < planets.length; i++) {
@@ -1120,7 +1203,9 @@ async function bakePlanets(onStep) {
       p.cloudRT?.dispose(); p.cloudRT = ct; p.clouds.material.uniforms.density.value = ct.texture;
     }
     if (onStep) onStep(i);
+    if (i === 0) heavyDone();
   }
+  heavyDone();
   quad.geometry.dispose();
 }
 
@@ -1794,8 +1879,10 @@ function buildEarth() {
   g.visible = false; scene.add(g);
   earth = { g, mat, op: 0, ready: false };
   const loader = new TextureLoader(); let n = 0;
-  ['day', 'night', 'clouds'].forEach((k, i) => loader.load(assetUrl(EARTH.maps[i]), t => {
-    t.colorSpace = k === 'clouds' ? NoColorSpace : SRGBColorSpace; t.anisotropy = 8; mat.uniforms[k].value = t; renderer.initTexture(t);
+  ['day', 'night', 'clouds'].forEach((k, i) => loader.load(assetUrl(EARTH.maps[i]), async t => {
+    t.colorSpace = k === 'clouds' ? NoColorSpace : SRGBColorSpace; t.anisotropy = 8; mat.uniforms[k].value = t;
+    await t.image?.decode?.().catch(() => {});   // decode off the main thread, then upload in a frame of its own
+    await nextFrame(); renderer.initTexture(t);
     if (++n === 3) earth.ready = true;
   }, undefined, () => {}));   // if the maps can't load, Earth simply stays hidden
 }
@@ -2147,12 +2234,13 @@ function buildRoute3D() {
   route = { group, curve, pts, line, flash, uk, N, prog: route ? route.prog : 0, lit: uk.map(() => false) };
 }
 function lightPlanet(k) {
+  if (!planets[k]) return;
   const u = planets[k].atmoMat.uniforms.k;
   gsap.timeline().to(u, { value: 2.8, duration: .35, ease: 'power2.out' }).to(u, { value: 1.7, duration: 1.2, ease: 'power2.inOut' });
   Sound.blip(620 + k * 140, .2, 'sine', .05);
 }
 function startRoute(instant) {
-  if (!route) { showFinale(); return; }
+  if (!route || !renderer) { showFinale(); return; }   // 2D tour (no WebGL, or the 3D build failed)
   route.group.visible = true; route.lit = route.uk.map(() => false); bird.visible = false;
   if (instant) { route.prog = 1; route.uk.forEach((u, k) => { route.lit[k] = true; planets[k].atmoMat.uniforms.k.value = 1.7; }); rocket.visible = false; showFinale(); return; }
   rocket.visible = true; R.mode = 'route';
@@ -2476,7 +2564,7 @@ function onArrive(i) {
   if (i >= 1 && i <= CONFIG.values.length) {
     showTagline(i);
     // the hero's atmosphere flares as it takes focus, then settles a little brighter than the rest
-    if (!REDUCED) gsap.timeline().to(planets[i - 1].atmoMat.uniforms.k, { value: 2.4, duration: .35, ease: 'power2.out' }).to(planets[i - 1].atmoMat.uniforms.k, { value: 1.3, duration: 1.4, ease: 'power2.inOut' });
+    if (!REDUCED && planets[i - 1]) gsap.timeline().to(planets[i - 1].atmoMat.uniforms.k, { value: 2.4, duration: .35, ease: 'power2.out' }).to(planets[i - 1].atmoMat.uniforms.k, { value: 1.3, duration: 1.4, ease: 'power2.inOut' });
     const hold = Math.max(CONFIG.tour.hold, Sound.dur('vo-' + i) + .1);   // let the voice-over finish its line
     tourCall = gsap.delayedCall(hold + (REDUCED || !renderer ? 1 : 0), () => go(i + 1));
   } else if (i === N_STOPS - 1) {
@@ -2653,17 +2741,44 @@ function initInput() {
 /* =====================================================================
    BOOT
    ===================================================================== */
-// compile every shader and upload every texture now (behind the loading screen), including things that are hidden
-// until later (rocket, Earth, rings, skill objects), then render one frame through the whole effects chain.
-// Otherwise each would compile and upload on first appearance, which is the stutter at the door and the launch.
+// compile every shader and upload every texture before the door opens, including things that are hidden until later
+// (rocket, Earth, rings, skill objects); otherwise each would compile and upload on first appearance (a stutter at the door).
+// Done in small pieces across frames: in one go it froze the page for seconds on Safari, which compiles and uploads on
+// the main thread, while the visitor was trying to tap the scanner.
+// background GPU work holds still while the fingerprint scan plays: a hitch there reads as the page hanging
+const calm = async () => { while (/locking|bio|scanning/.test(lockState.phase)) await new Promise(r => setTimeout(r, 150)); };
+const frameBudget = () => { let t = performance.now(); return async () => { if (performance.now() - t > 10) { await nextFrame(); await calm(); t = performance.now(); } }; };
 async function prewarm() {
-  const hidden = []; scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } });
-  try { await renderer.compileAsync(scene, camera); } catch (e) { renderer.compile(scene, camera); }
-  const seen = new Set(), up = t => { if (t && t.isTexture && !seen.has(t)) { seen.add(t); renderer.initTexture(t); } };
+  const step = frameBudget();
+  // textures, a few per frame; images are decoded off the main thread first, so the upload doesn't decode them
+  const seen = new Set(), texs = [], add = t => { if (t && t.isTexture && !t.isRenderTargetTexture && !seen.has(t)) { seen.add(t); texs.push(t); } };
   scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
-    ms.forEach(m => { for (const k in m) up(m[k]); if (m.uniforms) for (const k in m.uniforms) up(m.uniforms[k].value); }); });
+    ms.forEach(m => { for (const k in m) add(m[k]); if (m.uniforms) for (const k in m.uniforms) add(m.uniforms[k].value); }); });
+  for (const t of texs) {
+    if (typeof HTMLImageElement !== 'undefined' && t.image instanceof HTMLImageElement && t.image.decode) await t.image.decode().catch(() => {});
+    renderer.initTexture(t); await step();
+  }
+  // shaders: the post-processing chain on its own, then one object per new material, drawn alone into the scene's
+  // render target (lights stay on, so the programs match the real frames). The GPU builds each pipeline at its first
+  // draw, so this is where the cost is; one material at a time keeps every piece short.
+  const was = new Map(); scene.traverse(o => was.set(o, [o.visible, o.frustumCulled]));
+  scene.traverse(o => { if (o !== scene && !o.isLight) o.visible = false; });
+  composer.render(); await nextFrame(); await calm();
+  const mats = new Set(), solo = [];
+  scene.traverse(o => { if (!o.material) return; const ms = Array.isArray(o.material) ? o.material : [o.material]; if (ms.some(m => !mats.has(m))) { ms.forEach(m => mats.add(m)); solo.push(o); } });
+  const target = composer.readBuffer;
+  for (const o of solo) {
+    const chain = []; for (let p = o; p && p !== scene; p = p.parent) chain.push(p);
+    chain.forEach(p => { p.visible = true; }); o.frustumCulled = false;   // drawn even when off screen
+    try { await renderer.compileAsync(o, camera, scene); } catch (e) {}   // off the main thread where the browser can (KHR_parallel_shader_compile)
+    await calm();
+    renderer.setRenderTarget(target); renderer.render(scene, camera);
+    chain.forEach(p => { p.visible = false; });
+    await step();
+  }
+  renderer.setRenderTarget(null);
+  was.forEach(([v, f], o) => { o.visible = v; o.frustumCulled = f; });
   composer.render();
-  hidden.forEach(o => { o.visible = false; });
 }
 const nextFrame = () => new Promise(r => { requestAnimationFrame(() => r()); setTimeout(r, 120); });
 function bootStep(p, label) {
@@ -2673,18 +2788,36 @@ function bootStep(p, label) {
 }
 // the 3D world: built, baked and pre-warmed in the background while the visitor scans in and watches the briefing
 let sceneReady = Promise.resolve(false), sceneOk = false;
+// resolved once the planet-bake shaders (the heaviest to compile) have run: the loading screen waits for this, so a
+// browser that compiles on the main thread freezes behind the progress bar rather than on the scanner
+let heavyDone, heavyReady = new Promise(r => { heavyDone = r; });
+// if anything in the build throws (a driver bug, a GPU reset mid-bake), fall back to the 2D tour instead of
+// leaving the door waiting on "Preparing launch" for ever
 async function buildScene() {
+  try { return await buildWorld(); } catch (e) {
+    console.error('3D scene failed, continuing in 2D', e);
+    try { renderer?.dispose(); } catch (err) {}
+    renderer = null; sceneOk = false; state.rendering = false; bird = { visible: false, userData: null };
+    document.body.classList.add('no-webgl');
+    heavyDone();
+    return false;
+  }
+}
+async function buildWorld() {
   const ok = await initThree();
-  if (!ok) { state.rendering = false; bird = { visible: false, userData: null }; return false; }
+  if (!ok) { state.rendering = false; bird = { visible: false, userData: null }; heavyDone(); return false; }
   await bakePlanets();
   state.fovBase = isPortrait() ? 50 : 38;
   camera.fov = state.fovBase; camera.updateProjectionMatrix();
   state.intro = 0; current = 0; updateCamera(0, 0); current = -1; camera.updateMatrixWorld();
   await nextFrame(); await prewarm();
   sceneOk = true; requestAnimationFrame(frame);
+  const shatterSoon = () => /locking|bio|scanning/.test(lockState.phase) ? setTimeout(shatterSoon, 400) : prepShatter();   // the door's shatter effect, made ahead (never mid-scan)
+  setTimeout(shatterSoon, 200);
   return true;
 }
 async function boot() {
+  Sound.preload();   // sound first: small files, needed from the first tap
   bootStep(.35, 'Loading star charts'); await nextFrame();
   $('#srValues').innerHTML = '<h2>SKAI Space</h2><p>2040. The jobs of tomorrow don’t have names yet. How do you prepare for a world no one can map?</p>' + CONFIG.values.map(v => `<p>${SKILLS[v.skill] ? SKILLS[v.skill].name + ': ' : ''}${v.line.join(' ')}</p>`).join('') + '<p><a href="' + CONFIG.ctaUrl + '">Visit skaispace.ai</a></p>';
   // the lock is ready almost at once; the 3D world is not needed until the door opens
@@ -2693,7 +2826,9 @@ async function boot() {
   sceneReady = buildScene();
   bootStep(.8, 'Sealing the bay');
   await Promise.race([document.fonts ? document.fonts.ready : null, new Promise(r => setTimeout(r, 2500))]);
-  bootStep(1); Sound.preload(); await new Promise(r => setTimeout(r, 280));
+  await Promise.race([heavyReady, new Promise(r => setTimeout(r, 6000))]);
+  Sound.init();   // the audio engine starts up now (silent until the first tap), not as a hitch on the tap itself
+  bootStep(1); await new Promise(r => setTimeout(r, 280));
   const ld = $('#boot'); ld.classList.add('done'); setTimeout(() => ld.remove(), 700);
   entranceTl?.play(0);
   if (location.hash === '#space') { Sound.on = false; syncSound(); grant(true); }
