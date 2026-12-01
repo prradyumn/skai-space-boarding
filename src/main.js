@@ -2658,16 +2658,30 @@ function showClosing() {
   c.hidden = false; document.body.classList.add('closing');
   gsap.to('#launch', { opacity: 0, duration: .6, ease: 'power2.in' });
   Sound.play('sfx-finale', { vol: .75, when: .5 });
-  Sound.vo('vo-finale', 1.1);   // "SKAI Space" as the logo lands
+  Sound.vo('vo-finale', REDUCED ? 1.1 : 2.5);   // "SKAI Space" as the letters land
   if (REDUCED) { gsap.set(c, { opacity: 1 }); return; }
+  // the chidiya: the bird's wing feathers fan out from where they meet the body, then keep flapping
+  const PIVOT = [505, 520];   // in logo units (skai-logo.svg viewBox)
+  const feathers = gsap.utils.toArray('.clb-f');   // bottom feather first
+  feathers.forEach(f => { const bb = f.getBBox(); gsap.set(f, { transformOrigin: `${PIVOT[0] - bb.x}px ${PIVOT[1] - bb.y}px` }); });
   const tl = gsap.timeline();
   tl.fromTo(c, { opacity: 0 }, { opacity: 1, duration: 1.1, ease: 'power2.inOut' })
     .fromTo('.cr', { scale: .7, opacity: 0, svgOrigin: '200 200' }, { scale: 1, opacity: 1, duration: 1.6, stagger: .12, ease: 'expo.out', svgOrigin: '200 200' }, .3)
-    .fromTo('#closing .logo-plate', { scaleX: 0, transformOrigin: '50% 50%' }, { scaleX: 1, duration: 1, ease: 'expo.inOut' }, .7)
-    .fromTo('#closing .logo-plate .logo', { scale: .85, opacity: 0 }, { scale: 1, opacity: 1, duration: .9, ease: 'expo.out' }, 1.15)
-    .add(() => { const p = $('#closing .logo-plate'); p.classList.remove('glint'); void p.offsetWidth; p.classList.add('glint'); }, 1.6)
-    .fromTo('.cl-actions > *', { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: 1, stagger: .12, ease: 'expo.out' }, 1.7)
-    .add(() => { state.rendering = false; }, 1.2);   // the 3D world is fully covered now: let the GPU rest
+    .fromTo('.cl-disc', { scale: 0, svgOrigin: '200 200' }, { scale: 1, duration: 1.1, ease: 'expo.out', svgOrigin: '200 200' }, .6)
+    .fromTo('.clb-pen', { strokeDashoffset: 1 }, { strokeDashoffset: 0, duration: 1.5, ease: 'power2.inOut' }, 1.0)   // the swoosh draws itself round
+    .fromTo('.clb-body', { x: -320, y: 280, rotation: -22, opacity: 0, transformOrigin: '50% 50%' }, { x: 0, y: 0, rotation: 0, opacity: 1, duration: 1.4, ease: 'expo.out' }, 1.25)
+    .fromTo(feathers, { rotation: (i) => -13 * i, scale: .55, opacity: 0 }, { rotation: 0, scale: 1, opacity: 1, duration: 1.1, stagger: .08, ease: 'back.out(1.4)' }, 1.6)
+    .fromTo('.clb-l', { y: 70, opacity: 0 }, { y: 0, opacity: 1, duration: .9, stagger: .08, ease: 'back.out(1.6)' }, 2.35)
+    .fromTo('.clb-dot', { scale: 0, opacity: 0, transformOrigin: '50% 50%' }, { scale: 1, opacity: 1, duration: .6, ease: 'back.out(3)' }, 2.75)
+    .fromTo('.clb-space', { x: -40, opacity: 0 }, { x: 0, opacity: 1, duration: .9, ease: 'expo.out' }, 2.8)
+    .fromTo('.clb-tag', { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: .9, ease: 'expo.out' }, 3.0)
+    .fromTo('.cl-actions > *', { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: 1, stagger: .12, ease: 'expo.out' }, 3.2)
+    .add(() => { state.rendering = false; }, 1.2)   // the 3D world is fully covered now: let the GPU rest
+    .add(() => {   // idle: the bird bobs on the air and its wing ripples, feather by feather
+      gsap.to('.clb-wing, .clb-body', { y: -14, duration: 2.2, yoyo: true, repeat: -1, ease: 'sine.inOut' });
+      gsap.to('.clb-body', { rotation: -2.5, transformOrigin: '30% 85%', duration: 2.2, yoyo: true, repeat: -1, ease: 'sine.inOut' });
+      gsap.to(feathers, { rotation: (i) => -4 - i * .9, duration: .75, yoyo: true, repeat: -1, ease: 'sine.inOut', stagger: { each: .07 } });
+    }, 3.3);
   gsap.to('.cr1', { rotation: 360, duration: 120, repeat: -1, ease: 'none', svgOrigin: '200 200' });
   gsap.to('.cr2', { rotation: -360, duration: 70, repeat: -1, ease: 'none', svgOrigin: '200 200' });
 }
@@ -2869,5 +2883,9 @@ async function boot() {
   const ld = $('#boot'); ld.classList.add('done'); setTimeout(() => ld.remove(), 700);
   entranceTl?.play(0);
   if (location.hash === '#space') { Sound.on = false; syncSound(); grant(true); }
+  if (location.hash === '#closing') {   // preview the end card on its own
+    ['#door', '#lock', '#brief'].forEach(s => { const e = $(s); if (e) e.style.display = 'none'; });
+    showClosing();
+  }
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

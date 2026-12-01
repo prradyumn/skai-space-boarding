@@ -32,7 +32,9 @@ Other commands:
 ```
 index.html            Markup + all CSS (design tokens at the top of <style>)
 src/config.js         CONTENT: SKILLS (names, colours, 3D cue) and one tagline + skill per planet, tour timing
-public/brand/         skai-logo.svg: THE logo used everywhere (loading screen, HUD, closing screen). Replace this one file to change it.
+public/brand/         skai-logo.svg: the full SKAI Space logo (as supplied). The closing screen draws it inline, split into parts so the bird animates;
+                      if the logo changes, regenerate that markup in index.html (#closing .clb).
+                      skai-symbol.svg: the bird alone, used on the loading screen and the top bar.
                       (skai-wordmark.svg / skai-space.svg are the old lock-up, no longer used)
 public/fonts/         Chakra Petch 500-700 and Inter 400-600 (latin, woff2, OFL licences included)
 public/audio/         ElevenLabs voice-over (vo-*) and sound design (sfx-*, amb-space loop): Ogg Opus (Chromium, Firefox) + MP3 (Safari, iOS, and fallback)
