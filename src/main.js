@@ -63,7 +63,7 @@ const Sound = {
   /* ElevenLabs voice-over and sound effects (public/audio), in the order they are needed. They are fetched and decoded
      from the start of the page load (an OfflineAudioContext decodes before any tap is allowed), so every line is ready
      when its moment comes. Anything that still fails falls back to the synth sounds. */
-  FILES: ['sfx-scan', 'sfx-granted', 'vo-granted', 'vo-brief-dest', 'sfx-scramble', 'vo-brief-1', 'vo-brief-2', 'sfx-route', 'vo-brief-skills',
+  FILES: ['bgm', 'sfx-scan', 'sfx-granted', 'vo-granted', 'vo-brief-dest', 'sfx-scramble', 'vo-brief-1', 'vo-brief-2', 'sfx-route', 'vo-brief-skills',
     'sfx-shatter', 'sfx-impact', 'sfx-door', 'sfx-warp', 'amb-space', 'vo-welcome', 'sfx-flyby',
     'vo-1', 'sfx-mechanics', 'vo-2', 'sfx-electronics', 'vo-3', 'sfx-robotics', 'vo-4', 'sfx-ai', 'vo-5', 'sfx-design', 'vo-6', 'sfx-entrepreneurship',
     'vo-closing', 'sfx-finale', 'vo-finale'],
@@ -135,6 +135,12 @@ const Sound = {
       this.tag.loop = true; this.tag.setAttribute('playsinline', '');
     }
     if (this.tag && this.tag.paused && !document.hidden) this.tag.play().catch(() => {});
+    this.wantBgm();
+  },
+  wantBgm() {
+    if (this.bgm || !this.ctx) return;
+    if (this.ctx.state === 'running') { if (!this.startBgm() && !this.lib.bgm) this.ready(['bgm'], 15000).then(() => this.startBgm()); }
+    else this.ctx.resume?.().then(() => this.wantBgm()).catch(() => {});
   },
   get blocked() { return !!(this.on && this.ctx && this.ctx.state !== 'running'); },
   has(k) { return !!(this.ctx && this.bus && this.lib[k]); },
@@ -148,7 +154,7 @@ const Sound = {
       return null;
     }
     const s = this.ctx.createBufferSource(), g = this.ctx.createGain(), t = this.ctx.currentTime + when;
-    s.buffer = this.lib[k]; s.loop = loop; g.gain.value = vol; s.connect(g).connect(this.bus[bus]); s.start(t);
+    s.buffer = this.lib[k]; s.loop = loop; g.gain.value = vol; s.connect(g).connect(this.bus[bus]); s.start(t); s.gainNode = g;
     if (bus === 'vo') {   // duck the music under the voice
       (this.voSrcs = this.voSrcs || []).push(s);
       const m = this.bus.music.gain; m.setTargetAtTime(.2, t, .12); m.setTargetAtTime(.55, t + s.buffer.duration, .5);
@@ -157,11 +163,23 @@ const Sound = {
   },
   vo(k, when = 0) { return this.play(k, { bus: 'vo', when }); },
   stopVO() { (this.voSrcs || []).forEach(s => { try { s.stop(); } catch (e) {} }); this.voSrcs = []; if (this.bus) this.bus.music.gain.setTargetAtTime(.55, this.ctx.currentTime, .2); },
+  // the space ambience fades in under the background music (which keeps playing)
   startAmbient() {
     if (this.amb || !this.has('amb-space')) return false;
-    const m = this.bus.music.gain, t = this.ctx.currentTime;
-    m.cancelScheduledValues(t); m.setValueAtTime(0, t); m.linearRampToValueAtTime(.55, t + 3);   // fade the music bus in
-    this.amb = this.play('amb-space', { bus: 'music', loop: true, vol: .9 });
+    this.amb = this.play('amb-space', { bus: 'music', loop: true, vol: 0 });
+    const g = this.amb.gainNode.gain, t = this.ctx.currentTime;
+    g.setValueAtTime(0, t); g.linearRampToValueAtTime(.7, t + 3);
+    return true;
+  },
+  /* background music: a quiet looping bed from the title screen to the end card (public/audio/bgm, rendered in code by
+     scripts/render-bgm.cjs). Browsers only let sound start after a gesture, so this is tried at load (allowed where the browser
+     permits autoplay) and again on every tap or key press until it plays. */
+  BGM_VOL: .42,
+  startBgm() {
+    if (this.bgm || !this.has('bgm') || this.ctx.state !== 'running') return false;
+    this.bgm = this.play('bgm', { bus: 'music', loop: true, vol: 0 });
+    const g = this.bgm.gainNode.gain, t = this.ctx.currentTime;
+    g.setValueAtTime(0, t); g.linearRampToValueAtTime(this.BGM_VOL, t + 2.5);
     return true;
   },
   set(on) { this.on = on; if (this.master) this.master.gain.setTargetAtTime(on ? .55 : 0, this.ctx.currentTime, .05); },
@@ -281,7 +299,7 @@ function buildLockArt() {
   // ticks around outer ring
   const ticks = $('#ticks'); let s = '';
   for (let i = 0; i < 72; i++) {
-    const a = i / 72 * Math.PI * 2, long = i % 6 === 0, r1 = 186, r2 = long ? 176 : 181;
+    const a = i / 72 * Math.PI * 2, long = i % 6 === 0, r1 = 192, r2 = long ? 182 : 187;
     s += `<line x1="${200 + Math.cos(a) * r1}" y1="${200 + Math.sin(a) * r1}" x2="${200 + Math.cos(a) * r2}" y2="${200 + Math.sin(a) * r2}" stroke="rgba(233,238,251,${long ? .6 : .25})" stroke-width="1"/>`;
   }
   ticks.innerHTML = s;
@@ -455,7 +473,7 @@ function startNudge() {
 }
 function stopNudge() {
   nudgeTl?.kill(); nudgeTl = null; document.body.classList.add('tapped');
-  gsap.to('.tap-hint', { opacity: 0, duration: .25 }); gsap.set('#core', { scale: 1 });
+  gsap.to('.tap-hint', { opacity: 0, duration: .25 }); gsap.set('#core', { scale: 1 }); gsap.killTweensOf('.core-ripple'); gsap.set('.core-ripple', { opacity: 0 });
 }
 
 function toBiometric() {
@@ -2148,7 +2166,8 @@ function buildPath() {
   placeSkillCues(); placeEarth(); buildRoute3D();
   const portrait = isPortrait();
   frameLocal(frames[0], portrait ? 4 : 7.2, portrait ? 1.8 : -3.2, portrait ? -30 : -27, hoverPos);
-  hoverFwd.set(...CONFIG.values[0].pos).sub(hoverPos).normalize(); hoverFwd.y += .45; hoverFwd.normalize();
+  // the rocket waits standing straight up on screen: its nose along the opening shot's up axis
+  hoverFwd.copy(frameLocal(frames[0], 0, 1, -27)).sub(frameLocal(frames[0], 0, 0, -27)).normalize();
   introCurve = new CatmullRomCurve3([
     hoverPos.clone().add(new Vector3(12, -9, 380)), hoverPos.clone().add(new Vector3(6, -5, 220)),
     hoverPos.clone().add(new Vector3(-8, 3, 80)), hoverPos.clone().addScaledVector(hoverFwd, -10).add(new Vector3(-3, -2, 0)), hoverPos.clone()
@@ -2622,23 +2641,38 @@ function hideTagline() {
   gsap.to('#tag .in', { y: -10, duration: .35, ease: 'power2.in' });
   gsap.to(el, { opacity: 0, duration: .35, ease: 'power2.in', onComplete: () => el.classList.remove('show') });
 }
+/* the closing line plays over space (and the logo constellation draws itself), then the closing screen takes over */
+let closingCall = null;
 function showFinale() {
   const l = $('#launch'); gsap.killTweensOf(l); l.classList.add('show'); gsap.set(l, { opacity: 1 });
   document.body.classList.add('finale');
-  // the narrator answers the briefing's question, then the logo lands and names itself
   const vc = Sound.dur('vo-closing') || 4.6;
   Sound.vo('vo-closing', .3);
-  Sound.play('sfx-finale', { vol: .75, when: 1.9 });
-  Sound.vo('vo-finale', Math.max(2.8, vc + .8));
+  closingCall?.kill(); closingCall = gsap.delayedCall(REDUCED ? 3 : Math.max(5.6, vc + 1.2), showClosing);
   if (REDUCED) return;
   gsap.fromTo('.fin-line .mask>span', { yPercent: 110 }, { yPercent: 0, duration: 1.1, stagger: .55, ease: 'expo.out', delay: .25 });
-  gsap.fromTo('.logo-plate', { scaleX: 0, transformOrigin: '0% 50%' }, { scaleX: 1, duration: 1, ease: 'expo.inOut', delay: 1.9 });
-  gsap.delayedCall(2.55, () => beat(.38, false));   // the logo lands
-  gsap.fromTo('.logo-plate img', { x: -30, opacity: 0 }, { x: 0, opacity: 1, duration: .9, stagger: .1, ease: 'expo.out', delay: 2.35 });
-  gsap.delayedCall(3.1, () => { const p = $('.logo-plate'); p.classList.remove('glint'); void p.offsetWidth; p.classList.add('glint'); });
-  gsap.fromTo('#launch .actions', { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 1, ease: 'expo.out', delay: 2.9 });
+}
+// a separate end card: SKAI logo at the centre inside the scanner's rings, the link and a replay below
+function showClosing() {
+  const c = $('#closing'); if (!c.hidden) return;
+  c.hidden = false; document.body.classList.add('closing');
+  gsap.to('#launch', { opacity: 0, duration: .6, ease: 'power2.in' });
+  Sound.play('sfx-finale', { vol: .75, when: .5 });
+  Sound.vo('vo-finale', 1.1);   // "SKAI Space" as the logo lands
+  if (REDUCED) { gsap.set(c, { opacity: 1 }); return; }
+  const tl = gsap.timeline();
+  tl.fromTo(c, { opacity: 0 }, { opacity: 1, duration: 1.1, ease: 'power2.inOut' })
+    .fromTo('.cr', { scale: .7, opacity: 0, svgOrigin: '200 200' }, { scale: 1, opacity: 1, duration: 1.6, stagger: .12, ease: 'expo.out', svgOrigin: '200 200' }, .3)
+    .fromTo('#closing .logo-plate', { scaleX: 0, transformOrigin: '50% 50%' }, { scaleX: 1, duration: 1, ease: 'expo.inOut' }, .7)
+    .fromTo('#closing .logo-plate .logo', { scale: .85, opacity: 0 }, { scale: 1, opacity: 1, duration: .9, ease: 'expo.out' }, 1.15)
+    .add(() => { const p = $('#closing .logo-plate'); p.classList.remove('glint'); void p.offsetWidth; p.classList.add('glint'); }, 1.6)
+    .fromTo('.cl-actions > *', { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: 1, stagger: .12, ease: 'expo.out' }, 1.7)
+    .add(() => { state.rendering = false; }, 1.2);   // the 3D world is fully covered now: let the GPU rest
+  gsap.to('.cr1', { rotation: 360, duration: 120, repeat: -1, ease: 'none', svgOrigin: '200 200' });
+  gsap.to('.cr2', { rotation: -360, duration: 70, repeat: -1, ease: 'none', svgOrigin: '200 200' });
 }
 function hideFinale() {
+  closingCall?.kill(); closingCall = null;
   const l = $('#launch'); if (!l.classList.contains('show')) return;
   gsap.killTweensOf(l);
   gsap.to(l, { opacity: 0, duration: .35, ease: 'power2.in', onComplete: () => l.classList.remove('show') });
@@ -2713,6 +2747,7 @@ function initInput() {
   // gentle mouse parallax only; the tour itself needs no input
   addEventListener('pointermove', e => { state.tmx = (e.clientX / innerWidth - .5) * 2; state.tmy = (e.clientY / innerHeight - .5) * 2; });
   $('#ctaLink').href = CONFIG.ctaUrl;
+  $('#replay').addEventListener('click', () => location.reload());
   if (KIOSK) {
     let idle = 0; const bump = () => { idle = 0; };
     ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => addEventListener(ev, bump, { passive: true }));
@@ -2783,7 +2818,8 @@ async function prewarm() {
 const nextFrame = () => new Promise(r => { requestAnimationFrame(() => r()); setTimeout(r, 120); });
 function bootStep(p, label) {
   const bar = $('#bootBar'); if (!bar) return;
-  bar.style.animation = 'none'; bar.style.transform = `scaleX(${p})`;
+  bar.style.animation = 'none'; bar.style.strokeDashoffset = String(1 - p);
+  $('#bootPct').textContent = Math.round(p * 100) + '%';
   if (label) $('#bootLbl').textContent = label;
 }
 // the 3D world: built, baked and pre-warmed in the background while the visitor scans in and watches the briefing
@@ -2828,6 +2864,7 @@ async function boot() {
   await Promise.race([document.fonts ? document.fonts.ready : null, new Promise(r => setTimeout(r, 2500))]);
   await Promise.race([heavyReady, new Promise(r => setTimeout(r, 6000))]);
   Sound.init();   // the audio engine starts up now (silent until the first tap), not as a hitch on the tap itself
+  Sound.wantBgm();
   bootStep(1); await new Promise(r => setTimeout(r, 280));
   const ld = $('#boot'); ld.classList.add('done'); setTimeout(() => ld.remove(), 700);
   entranceTl?.play(0);

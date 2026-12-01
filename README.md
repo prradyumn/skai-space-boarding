@@ -1,6 +1,6 @@
 # SKAI Space · Boarding Sequence
 
-An inviting showcase page for SKAI Space (ConveGenius). The visitor taps the lock once: a fingerprint scans itself, the ship's computer runs a short mission briefing ("Destination 2040 … How do you prepare for a world no one can map?"), and a blast door opens into space. From there it plays on its own, with no more input, for about 25 s. A rocket (SKAI-1) flies past six planets, one per SKAI domain (Structures & Mechanical, Electronics, Robotics, AI & Data, Design & Innovation, Entrepreneurship), each carrying a tagline shown as a moving 3D object and a curved ring of text around the planet, and the experience ends on a swift-logo constellation with a link to skaispace.ai. It opens over a glimpse of Earth (night side, India's city lights, dawn on the horizon), and it is fully voiced and scored with ElevenLabs audio.
+An inviting showcase page for SKAI Space (ConveGenius). The visitor taps the lock once: a fingerprint scans itself, the ship's computer runs a short mission briefing ("Destination 2040 … How do you prepare for a world no one can map?"), and a blast door opens into space. From there it plays on its own, with no more input, for about 25 s. A rocket (SKAI-1) flies past six planets, one per SKAI domain (Structures & Mechanical, Electronics, Robotics, AI & Data, Design & Innovation, Entrepreneurship), each carrying a tagline shown as a moving 3D object and a curved ring of text around the planet, and the experience ends on a swift-logo constellation, then a closing screen with the SKAI logo at the centre and a link to skaispace.ai. A quiet background music loop plays from the title screen to the end. It opens over a glimpse of Earth (night side, India's city lights, dawn on the horizon), and it is fully voiced and scored with ElevenLabs audio.
 
 Built with **Three.js 0.169** and **GSAP 3.13**. It follows the SKAI design system from the Skai-Design Figma file (Chakra Petch × Inter, the SKAI palette, bolted plate buttons, per-skill badge styles). Every visual is generated in code. The page has **no runtime dependencies on other sites**: fonts are self-hosted (`public/fonts/`, OFL), and the only files are the two SKAI wordmark SVGs, the favicon and the link-preview image. JavaScript is about 199 KB gzipped, split into three cached chunks (three.js, GSAP, app); audio (540 KB) and Earth maps (510 KB) load in the background after the page appears.
 
@@ -32,7 +32,8 @@ Other commands:
 ```
 index.html            Markup + all CSS (design tokens at the top of <style>)
 src/config.js         CONTENT: SKILLS (names, colours, 3D cue) and one tagline + skill per planet, tour timing
-public/brand/         SKAI Space wordmark SVGs, exported from the Figma file
+public/brand/         skai-logo.svg: THE logo used everywhere (loading screen, HUD, closing screen). Replace this one file to change it.
+                      (skai-wordmark.svg / skai-space.svg are the old lock-up, no longer used)
 public/fonts/         Chakra Petch 500-700 and Inter 400-600 (latin, woff2, OFL licences included)
 public/audio/         ElevenLabs voice-over (vo-*) and sound design (sfx-*, amb-space loop): Ogg Opus (Chromium, Firefox) + MP3 (Safari, iOS, and fallback)
 public/earth/         Earth day / night-lights / cloud maps as WebP (NASA, public domain; see CREDITS.txt)
@@ -61,6 +62,7 @@ All audio was generated once with ElevenLabs and is shipped as static files; **n
 
 - Narrator: *Rudra – Cinematic Luxury Brand* (`N9rZ3GaL6nwOrNUEMppm`), Indian English. Ship's computer: *SKAI Bot* (`18sERuLov47y4nrkWIuE`).
 - Lines: `vo-granted`, `vo-brief-dest` and `vo-brief-skills` (SKAI Bot), `vo-brief-1`, `vo-brief-2` (the briefing), `vo-welcome`, `vo-1`…`vo-6` (the six taglines), `vo-closing`, `vo-finale`. "SKAI" is written "Sky" in the speech text for pronunciation.
+- Background music: `bgm` (32 s seamless loop, rendered in code by `scripts/render-bgm.cjs`, no licence needed). It starts on the title screen as soon as the browser allows sound (on load where autoplay is allowed, otherwise on the first tap) and plays to the end, ducked under the voice. Volume: `Sound.BGM_VOL` in main.js.
 - Sound effects: `amb-space` (22 s seamless loop), scan, granted, briefing scramble and route, shatter, impact (flash beats), door, warp, flyby, one per domain, finale sting. Each ships as .ogg (Opus) with an .mp3 fallback.
 - Mix (`Sound` in main.js): music, sfx and voice buses; music ducks under the voice; each planet holds until its line ends. If a file is missing, the built-in synth sounds play instead.
 - To regenerate a line, change the text, generate it again with the same voice and file name, and replace the mp3.
