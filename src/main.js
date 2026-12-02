@@ -639,7 +639,7 @@ function prepShatter() {
   try {
     cv = document.createElement('canvas'); cv.id = 'shatter'; cv.style.visibility = 'hidden'; document.body.appendChild(cv);
     const r2 = new WebGLRenderer({ canvas: cv, alpha: true, antialias: false, powerPreference: 'high-performance' });
-    r2.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)); r2.setSize(innerWidth, innerHeight, false); r2.outputColorSpace = SRGBColorSpace;
+    r2.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)); r2.setSize(innerWidth, innerHeight); r2.outputColorSpace = SRGBColorSpace;
     cv.addEventListener('webglcontextlost', () => { if (shatterKit && !shatterKit.live) { shatterKit = null; cv.remove(); } });   // made again if needed
     const mat = shatterMaterial();
     const geo = new BoxGeometry(1, 1, 1); geo.setAttribute('aUV', new InstancedBufferAttribute(new Float32Array(2), 2)); geo.setAttribute('aSeed', new InstancedBufferAttribute(new Float32Array(3), 3));
@@ -653,7 +653,7 @@ function shatterPanel(el) {
   const R = el.getBoundingClientRect(); if (R.width < 20) return false;
   const kit = prepShatter(); if (!kit) return false;
   const { cv, r2 } = kit; kit.live = true;
-  r2.setSize(innerWidth, innerHeight, false); cv.style.visibility = '';
+  r2.setSize(innerWidth, innerHeight); cv.style.visibility = '';
   const sc = new Scene(), fov = 35, cam = new PerspectiveCamera(fov, innerWidth / innerHeight, 1, 6000);
   cam.position.z = innerHeight / 2 / Math.tan(fov * Math.PI / 360);   // 1 world unit = 1 CSS pixel on the z = 0 plane
   const tex = panelSnapshot(el, R), cell = innerWidth < 600 ? 12 : 15;
@@ -850,7 +850,7 @@ async function initThree() {
     await bakeSky(); await bakePlanets(); renderer.compile(scene, camera);
     state.ctxLost = false;
   });
-  renderer.setSize(innerWidth, innerHeight, false);   // CSS (#gl: fixed, 100%) sizes the canvas, so it can never leave a gap
+  renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.setClearColor(0x02060f);
@@ -954,7 +954,7 @@ function setQuality(l) {
 // one place for render sizes: canvas, composer, and bloom (half resolution below the top level)
 function applySize() {
   const pr = renderer.getPixelRatio(), bs = Q.touch ? .4 : Q.level === 2 ? 1 : .5;   // bloom buffers: lighter on phones
-  renderer.setSize(innerWidth, innerHeight, false); composer.setPixelRatio(pr); composer.setSize(innerWidth, innerHeight);
+  renderer.setSize(innerWidth, innerHeight); composer.setPixelRatio(pr); composer.setSize(innerWidth, innerHeight);
   bloom.setSize(innerWidth * pr * bs, innerHeight * pr * bs);
   if (fxaa) fxaa.material.uniforms.resolution.value.set(1 / (innerWidth * pr), 1 / (innerHeight * pr));
   finish.uniforms.texel.value.set(1 / (innerWidth * pr), 1 / (innerHeight * pr));
@@ -2802,14 +2802,11 @@ function initInput() {
     addEventListener('pointerdown', () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); }, { once: true });
   }
   $('#sound').addEventListener('click', () => { if (Sound.blocked) Sound.unlock(); else { Sound.init(); Sound.set(!Sound.on); } syncSound(); });
-  /* phones report their real size late (address bar sliding away, rotation, iOS on first load) and do not always send a
-     resize event once it settles: watch the size and re-fit whenever it changes, so the page never sits with a gap */
+  /* after a rotation some phones send their resize before the new size has settled: look once more when it has,
+     and re-fit only if the size really changed since the last resize (no polling, nothing runs otherwise) */
   let vw = innerWidth, vh = innerHeight;
-  const refit = () => { if (innerWidth === vw && innerHeight === vh) return; vw = innerWidth; vh = innerHeight; dispatchEvent(new Event('resize')); };
   addEventListener('resize', () => { vw = innerWidth; vh = innerHeight; });
-  visualViewport?.addEventListener('resize', refit);
-  addEventListener('orientationchange', () => [80, 250, 600, 1200].forEach(ms => setTimeout(refit, ms)));
-  setInterval(refit, 300);
+  addEventListener('orientationchange', () => setTimeout(() => { if (innerWidth !== vw || innerHeight !== vh) dispatchEvent(new Event('resize')); }, 500));
   let rebuild = null;
   addEventListener('resize', () => {
     if ($('#tag').classList.contains('show')) fitLines();
@@ -2817,7 +2814,7 @@ function initInput() {
     if (!sceneOk) return;
     applySize(); camera.aspect = innerWidth / innerHeight;
     state.fovBase = isPortrait() ? 50 : 38; camera.updateProjectionMatrix();
-    clearTimeout(rebuild); rebuild = setTimeout(buildPath, 60);   // stop frames, constellation, cue spots: once, after rotating
+    clearTimeout(rebuild); rebuild = setTimeout(buildPath, 180);   // stop frames, constellation, cue spots: once, after rotating
   });
   // pause the sound engine with the tab (rendering already pauses)
   document.addEventListener('visibilitychange', () => {
