@@ -66,7 +66,7 @@ const Sound = {
   FILES: ['bgm', 'sfx-scan', 'sfx-granted', 'vo-granted', 'vo-brief-dest', 'sfx-scramble', 'vo-brief-1', 'vo-brief-2', 'sfx-route', 'vo-brief-skills',
     'sfx-shatter', 'sfx-impact', 'sfx-door', 'sfx-warp', 'amb-space', 'vo-welcome', 'sfx-flyby',
     'vo-1', 'sfx-mechanics', 'vo-2', 'sfx-electronics', 'vo-3', 'sfx-robotics', 'vo-4', 'sfx-ai', 'vo-5', 'sfx-design', 'vo-6', 'sfx-entrepreneurship',
-    'vo-closing', 'sfx-finale', 'vo-finale'],
+    'vo-closing', 'sfx-finale'],
   raw: {}, lib: {}, queue: [], fetching: 0, decoding: 0, tries: {}, waits: [],
   // Ogg Opus where it is safe, MP3 on Safari and every iPhone/iPad browser (WebKit's Opus decoding varies by version)
   // and in the offline single-file build, which embeds MP3 only
@@ -2658,7 +2658,6 @@ function showClosing() {
   c.hidden = false; document.body.classList.add('closing');
   gsap.to('#launch', { opacity: 0, duration: .6, ease: 'power2.in' });
   Sound.play('sfx-finale', { vol: .75, when: .5 });
-  Sound.vo('vo-finale', REDUCED ? 1.1 : 2.5);   // "SKAI Space" as the letters land
   if (REDUCED) { gsap.set(c, { opacity: 1 }); return; }
   // the chidiya: the bird's wing feathers fan out from where they meet the body, then keep flapping
   const PIVOT = [505, 520];   // in logo units (skai-logo.svg viewBox)
