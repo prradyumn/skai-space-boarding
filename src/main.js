@@ -174,7 +174,7 @@ const Sound = {
   /* background music: a quiet looping bed from the title screen to the end card (public/audio/bgm, rendered in code by
      scripts/render-bgm.cjs). Browsers only let sound start after a gesture, so this is tried at load (allowed where the browser
      permits autoplay) and again on every tap or key press until it plays. */
-  BGM_VOL: .42,
+  BGM_VOL: .34,   // "Our Expanse" is fuller than the old pad loop: sit it lower under the voice
   startBgm() {
     if (this.bgm || !this.has('bgm') || this.ctx.state !== 'running') return false;
     this.bgm = this.play('bgm', { bus: 'music', loop: true, vol: 0 });
@@ -423,9 +423,7 @@ function initLock() {
   if (!REDUCED) {
     ringSpin = [
       gsap.to('.r1', { rotation: 360, duration: 90, repeat: -1, ease: 'none', svgOrigin: '200 200' }),
-      gsap.to('.r2', { rotation: -360, duration: 40, repeat: -1, ease: 'none', svgOrigin: '200 200' }),
-      gsap.to('.r3', { rotation: 360, duration: 26, repeat: -1, ease: 'none', svgOrigin: '200 200' }),
-      gsap.to('.r4', { rotation: -360, duration: 60, repeat: -1, ease: 'none', svgOrigin: '200 200' })
+      gsap.to('.r2', { rotation: -360, duration: 40, repeat: -1, ease: 'none', svgOrigin: '200 200' })
     ];
     gsap.fromTo('.core-pulse', { scale: 1, opacity: .7 }, { scale: 1.5, opacity: 0, duration: 1.8, repeat: -1, ease: 'power2.out' });
   }
@@ -1931,7 +1929,8 @@ let rocket, flame, flameMat, nozzleLight, EX, dust;
 const R = { pos: new Vector3(), fwd: new Vector3(0, 0, -1), vel: new Vector3(), prev: new Vector3(), throttle: 0, target: .3, bank: 0, mode: 'intro', ang: 0, orbitIdx: 0, v: 0, nozzle: new Vector3(), prevNozzle: new Vector3(), started: false };
 
 // hull livery, drawn to a canvas (u = around the hull, v = along it, nose at the top)
-function rocketTexture(c, S = 2048) {
+// dir 1: the name reads tail → nose (upright on screen when the nose points right); dir -1: nose → tail (nose pointing left)
+function rocketTexture(c, S = 2048, dir = 1) {
   c = c || document.createElement('canvas'); c.width = S; c.height = S; const x = c.getContext('2d');
   const L = 3.35, Y = y => S - y / L * S, k = S / 1024, rnd = mulberry(9);
   const g = x.createLinearGradient(0, S, 0, 0); g.addColorStop(0, '#c3c9d6'); g.addColorStop(.2, '#eef1f7'); g.addColorStop(1, '#fbfcfe');
@@ -1958,15 +1957,27 @@ function rocketTexture(c, S = 2048) {
     u *= k; x.strokeStyle = 'rgba(28,38,66,.5)'; x.lineWidth = 2 * k; x.strokeRect(u - 26 * k, Y(h) - 20 * k, 52 * k, 40 * k);
     x.fillStyle = '#FCA01B'; x.fillRect(u - 22 * k, Y(h) + 12 * k, 16 * k, 5 * k);
   });
-  // lettering, on both sides of the hull
-  [256, 768].forEach((u, side) => {
-    x.save(); x.translate(u * k, side ? Y(1.78) : Y(.72)); x.rotate(side ? Math.PI / 2 : -Math.PI / 2);
+  // lettering, on both sides of the hull, both reading the same way (centred, so the two paint jobs line up)
+  [256, 768].forEach(u => {
+    x.save(); x.translate(u * k, Y(1.25)); x.rotate(-dir * Math.PI / 2); x.textAlign = 'center';
     x.fillStyle = '#0A2D94'; x.font = `700 ${100 * k}px "Chakra Petch", Arial, sans-serif`; x.textBaseline = 'middle'; x.fillText('SKAI', 0, 0);
-    x.font = `600 ${24 * k}px "Chakra Petch", Arial, sans-serif`; x.fillStyle = '#FCA01B'; x.fillText('SK-1 · LAUNCHPAD', 6 * k, 60 * k);
-    x.font = `600 ${17 * k}px "Chakra Petch", Arial, sans-serif`; x.fillStyle = '#17355F'; x.fillText('BY CONVEGENIUS', 6 * k, -56 * k);
+    x.font = `600 ${24 * k}px "Chakra Petch", Arial, sans-serif`; x.fillStyle = '#FCA01B'; x.fillText('SK-1 · LAUNCHPAD', 0, 60 * k);
+    x.font = `600 ${17 * k}px "Chakra Petch", Arial, sans-serif`; x.fillStyle = '#17355F'; x.fillText('BY CONVEGENIUS', 0, -56 * k);
     x.restore();
   });
   return c;
+}
+// keep the hull name reading left to right: when the nose points left on screen, swap to the paint job that runs nose → tail
+const _nose = new Vector3(), _tail = new Vector3();
+function updateLivery() {
+  if (!rocket || !rocket.visible || !rocketSkin) return;
+  rocket.updateMatrixWorld();
+  _nose.set(0, 0, 1.7).applyMatrix4(rocket.matrixWorld).project(camera);
+  _tail.set(0, 0, -1.6).applyMatrix4(rocket.matrixWorld).project(camera);
+  const dx = (_nose.x - _tail.x) * camera.aspect, dy = _nose.y - _tail.y;
+  if (Math.abs(dx) < Math.abs(dy) * .35) return;   // near vertical: keep the current one (no flicker; the swap happens while the name is side-on)
+  const d = dx > 0 ? 1 : -1;
+  if (d !== liveryDir) { liveryDir = d; rocketSkin.map = liveryTex[d]; rocketTex = liveryTex[d]; }
 }
 // bump map: seams pressed in, rivets raised (same layout as the livery)
 function rocketBump(S) {
@@ -1983,17 +1994,22 @@ function rocketBump(S) {
   const t = new CanvasTexture(c); t.colorSpace = NoColorSpace; t.anisotropy = 4; return t;
 }
 
-let rocketTex = null, rocketCanvas = null;
+let rocketTex = null, rocketCanvas = null, rocketSkin = null, liveryDir = 1;
+const liveryTex = {};
 function buildRocket() {
   rocket = new Group();
   const inner = new Group(); inner.rotation.x = Math.PI / 2; inner.position.z = -1.6; rocket.add(inner);
   const S = innerWidth < 760 ? 1024 : 2048;
-  const canvas = rocketCanvas = rocketTexture(null, S);
-  rocketTex = new CanvasTexture(canvas); rocketTex.colorSpace = SRGBColorSpace; rocketTex.anisotropy = 8;
-  if (document.fonts) document.fonts.ready.then(() => { rocketTexture(canvas, S); rocketTex.needsUpdate = true; });
+  // two paint jobs that differ only in which way the name runs; updateLivery() shows the one that reads upright
+  [1, -1].forEach(d => {
+    const cv = rocketTexture(null, S, d), tx = new CanvasTexture(cv); tx.colorSpace = SRGBColorSpace; tx.anisotropy = 8; liveryTex[d] = tx;
+    const warm = () => { try { renderer?.initTexture(tx); } catch (e) {} };   // upload now, so the first swap is not a hitch
+    if (document.fonts) document.fonts.ready.then(() => { rocketTexture(cv, S, d); tx.needsUpdate = true; warm(); }); else warm();
+  });
+  rocketTex = liveryTex[1]; rocketCanvas = rocketTex.image;
   const bump = rocketBump(S);
   // gloss paint with a clear coat; metals reflect the sky (scene.environment)
-  const skin = new MeshPhysicalMaterial({ map: rocketTex, bumpMap: bump, bumpScale: .9, metalness: .2, roughness: .38, clearcoat: .7, clearcoatRoughness: .18 });
+  const skin = rocketSkin = new MeshPhysicalMaterial({ map: rocketTex, bumpMap: bump, bumpScale: .9, metalness: .2, roughness: .38, clearcoat: .7, clearcoatRoughness: .18 });
   const white = new MeshPhysicalMaterial({ color: 0xf1f4fa, metalness: .2, roughness: .38, clearcoat: .7, clearcoatRoughness: .18 });
   const navy = new MeshPhysicalMaterial({ color: 0x0A2D94, metalness: .3, roughness: .32, clearcoat: .8, clearcoatRoughness: .15, emissive: 0x091C56, emissiveIntensity: .25 });
   const orange = new MeshPhysicalMaterial({ color: 0xFCA01B, emissive: 0xB96D00, emissiveIntensity: .3, metalness: .15, roughness: .4, clearcoat: .6 });
@@ -2496,6 +2512,7 @@ function frame(now) {
   updateEarth(dt, t);
   if (constel && constel.group.visible) { constel.sm.uniforms.prog.value = constel.prog; constel.sm.uniforms.time.value = t; constel.lg.setDrawRange(0, Math.floor(constel.prog * constel.n)); }
   updateWhipAndFocus(dt);
+  updateLivery();
   finish.uniforms.time.value = t;
   finish.uniforms.ca.value = (Q.touch ? 0 : .0004) + state.warp * .012 + (leg ? .0005 : 0);   // fringe mostly for the warp only
   watchFrameRate(raw);
@@ -2525,8 +2542,7 @@ async function openDoor() {
   tl.to('.lock-caption, .readout', { opacity: 0, y: 8, duration: .4, ease: 'power2.in' }, 0)
     .to('.r1', { scale: 1.7, opacity: 0, duration: .9, ease: 'power3.in', svgOrigin: '200 200' }, .1)
     .to('.r2', { scale: 1.45, opacity: 0, duration: .9, ease: 'power3.in', svgOrigin: '200 200' }, .15)
-    .to('.r3, #prog', { scale: 1.25, opacity: 0, duration: .9, ease: 'power3.in', svgOrigin: '200 200' }, .2)
-    .to('.r4', { scale: .6, opacity: 0, duration: .7, ease: 'power3.in', svgOrigin: '200 200' }, .2)
+    .to('#prog, #progTrack', { scale: 1.25, opacity: 0, duration: .9, ease: 'power3.in', svgOrigin: '200 200' }, .2)
     .to('#core', { scale: .4, opacity: 0, duration: .6, ease: 'power3.in' }, .45)
     .to('.bulk.top', { yPercent: -100, duration: 1, ease: 'expo.inOut' }, .6)
     .to('.bulk.bot', { yPercent: 100, duration: 1, ease: 'expo.inOut' }, .6)
