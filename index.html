@@ -57,7 +57,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 /* labels / data: Chakra Petch, uppercase */
 .mono{font-family:var(--head);font-weight:600;font-size:11px;letter-spacing:.1em;text-transform:uppercase}
 
-#gl{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0;min-width:100%;min-height:100%;object-fit:cover}
+/* the renderer sizes the canvas in exact pixels (sharp). If a phone's screen grows before it reports the new size (address bar
+   sliding away), min-size + cover fill the gap for that moment without stretching; the re-fit then restores the exact frame. */
 body.no-webgl #gl{display:none}
 body.no-webgl{background:radial-gradient(1200px 700px at 70% 30%,#0A2D94 0%,transparent 60%),radial-gradient(900px 600px at 10% 90%,#096B5B 0%,transparent 60%),var(--bg)}
 

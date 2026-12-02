@@ -2802,11 +2802,13 @@ function initInput() {
     addEventListener('pointerdown', () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); }, { once: true });
   }
   $('#sound').addEventListener('click', () => { if (Sound.blocked) Sound.unlock(); else { Sound.init(); Sound.set(!Sound.on); } syncSound(); });
-  /* after a rotation some phones send their resize before the new size has settled: look once more when it has,
-     and re-fit only if the size really changed since the last resize (no polling, nothing runs otherwise) */
-  let vw = innerWidth, vh = innerHeight;
+  /* phones can report their size before it has settled (rotation, the address bar sliding): once the screen has been
+     still for 150 ms, re-fit if the size differs from the last one applied. Event-driven only: nothing runs while still. */
+  let vw = innerWidth, vh = innerHeight, settle = null;
   addEventListener('resize', () => { vw = innerWidth; vh = innerHeight; });
-  addEventListener('orientationchange', () => setTimeout(() => { if (innerWidth !== vw || innerHeight !== vh) dispatchEvent(new Event('resize')); }, 500));
+  const settled = () => { clearTimeout(settle); settle = setTimeout(() => { if (innerWidth !== vw || innerHeight !== vh) dispatchEvent(new Event('resize')); }, 150); };
+  window.visualViewport?.addEventListener('resize', settled);
+  addEventListener('orientationchange', () => { settled(); setTimeout(settled, 400); });
   let rebuild = null;
   addEventListener('resize', () => {
     if ($('#tag').classList.contains('show')) fitLines();
