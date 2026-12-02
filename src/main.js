@@ -639,7 +639,7 @@ function prepShatter() {
   try {
     cv = document.createElement('canvas'); cv.id = 'shatter'; cv.style.visibility = 'hidden'; document.body.appendChild(cv);
     const r2 = new WebGLRenderer({ canvas: cv, alpha: true, antialias: false, powerPreference: 'high-performance' });
-    r2.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)); r2.setSize(innerWidth, innerHeight); r2.outputColorSpace = SRGBColorSpace;
+    r2.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)); r2.setSize(innerWidth, innerHeight, false); r2.outputColorSpace = SRGBColorSpace;
     cv.addEventListener('webglcontextlost', () => { if (shatterKit && !shatterKit.live) { shatterKit = null; cv.remove(); } });   // made again if needed
     const mat = shatterMaterial();
     const geo = new BoxGeometry(1, 1, 1); geo.setAttribute('aUV', new InstancedBufferAttribute(new Float32Array(2), 2)); geo.setAttribute('aSeed', new InstancedBufferAttribute(new Float32Array(3), 3));
@@ -653,7 +653,7 @@ function shatterPanel(el) {
   const R = el.getBoundingClientRect(); if (R.width < 20) return false;
   const kit = prepShatter(); if (!kit) return false;
   const { cv, r2 } = kit; kit.live = true;
-  r2.setSize(innerWidth, innerHeight); cv.style.visibility = '';
+  r2.setSize(innerWidth, innerHeight, false); cv.style.visibility = '';
   const sc = new Scene(), fov = 35, cam = new PerspectiveCamera(fov, innerWidth / innerHeight, 1, 6000);
   cam.position.z = innerHeight / 2 / Math.tan(fov * Math.PI / 360);   // 1 world unit = 1 CSS pixel on the z = 0 plane
   const tex = panelSnapshot(el, R), cell = innerWidth < 600 ? 12 : 15;
@@ -850,7 +850,7 @@ async function initThree() {
     await bakeSky(); await bakePlanets(); renderer.compile(scene, camera);
     state.ctxLost = false;
   });
-  renderer.setSize(innerWidth, innerHeight);
+  renderer.setSize(innerWidth, innerHeight, false);   // CSS (#gl: fixed, 100%) sizes the canvas, so it can never leave a gap
   renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.setClearColor(0x02060f);
@@ -954,7 +954,7 @@ function setQuality(l) {
 // one place for render sizes: canvas, composer, and bloom (half resolution below the top level)
 function applySize() {
   const pr = renderer.getPixelRatio(), bs = Q.touch ? .4 : Q.level === 2 ? 1 : .5;   // bloom buffers: lighter on phones
-  renderer.setSize(innerWidth, innerHeight); composer.setPixelRatio(pr); composer.setSize(innerWidth, innerHeight);
+  renderer.setSize(innerWidth, innerHeight, false); composer.setPixelRatio(pr); composer.setSize(innerWidth, innerHeight);
   bloom.setSize(innerWidth * pr * bs, innerHeight * pr * bs);
   if (fxaa) fxaa.material.uniforms.resolution.value.set(1 / (innerWidth * pr), 1 / (innerHeight * pr));
   finish.uniforms.texel.value.set(1 / (innerWidth * pr), 1 / (innerHeight * pr));
@@ -2794,7 +2794,6 @@ function syncSound() {
 function initInput() {
   // gentle mouse parallax only; the tour itself needs no input
   addEventListener('pointermove', e => { state.tmx = (e.clientX / innerWidth - .5) * 2; state.tmy = (e.clientY / innerHeight - .5) * 2; });
-  $('#ctaLink').href = CONFIG.ctaUrl;
   $('#replay').addEventListener('click', () => location.reload());
   if (KIOSK) {
     let idle = 0; const bump = () => { idle = 0; };
@@ -2803,6 +2802,14 @@ function initInput() {
     addEventListener('pointerdown', () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); }, { once: true });
   }
   $('#sound').addEventListener('click', () => { if (Sound.blocked) Sound.unlock(); else { Sound.init(); Sound.set(!Sound.on); } syncSound(); });
+  /* phones report their real size late (address bar sliding away, rotation, iOS on first load) and do not always send a
+     resize event once it settles: watch the size and re-fit whenever it changes, so the page never sits with a gap */
+  let vw = innerWidth, vh = innerHeight;
+  const refit = () => { if (innerWidth === vw && innerHeight === vh) return; vw = innerWidth; vh = innerHeight; dispatchEvent(new Event('resize')); };
+  addEventListener('resize', () => { vw = innerWidth; vh = innerHeight; });
+  visualViewport?.addEventListener('resize', refit);
+  addEventListener('orientationchange', () => [80, 250, 600, 1200].forEach(ms => setTimeout(refit, ms)));
+  setInterval(refit, 300);
   let rebuild = null;
   addEventListener('resize', () => {
     if ($('#tag').classList.contains('show')) fitLines();
@@ -2810,7 +2817,7 @@ function initInput() {
     if (!sceneOk) return;
     applySize(); camera.aspect = innerWidth / innerHeight;
     state.fovBase = isPortrait() ? 50 : 38; camera.updateProjectionMatrix();
-    clearTimeout(rebuild); rebuild = setTimeout(buildPath, 180);   // stop frames, constellation, cue spots: once, after rotating
+    clearTimeout(rebuild); rebuild = setTimeout(buildPath, 60);   // stop frames, constellation, cue spots: once, after rotating
   });
   // pause the sound engine with the tab (rendering already pauses)
   document.addEventListener('visibilitychange', () => {
@@ -2903,7 +2910,7 @@ async function buildWorld() {
 async function boot() {
   Sound.preload();   // sound first: small files, needed from the first tap
   bootStep(.35, 'Loading star charts'); await nextFrame();
-  $('#srValues').innerHTML = '<h2>SKAI Space</h2><p>2040. The jobs of tomorrow don’t have names yet. How do you prepare for a world no one can map?</p>' + CONFIG.values.map(v => `<p>${SKILLS[v.skill] ? SKILLS[v.skill].name + ': ' : ''}${v.line.join(' ')}</p>`).join('') + '<p><a href="' + CONFIG.ctaUrl + '">Visit skaispace.ai</a></p>';
+  $('#srValues').innerHTML = '<h2>SKAI Space</h2><p>2040. The jobs of tomorrow don’t have names yet. How do you prepare for a world no one can map?</p>' + CONFIG.values.map(v => `<p>${SKILLS[v.skill] ? SKILLS[v.skill].name + ': ' : ''}${v.line.join(' ')}</p>`).join('');
   // the lock is ready almost at once; the 3D world is not needed until the door opens
   initLock(); initInput();
   entranceTl?.pause(0);   // the lock's entrance waits for the loading screen

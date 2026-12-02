@@ -27,7 +27,6 @@ export const SKILL_GROUPS = [
 ];
 
 export const CONFIG = {
-  ctaUrl: 'https://www.skaispace.ai/',
 
   // Seconds. introHold: rocket hovers before the first flight · hold: time parked at each planet (at least the voice line)
   // speed: flight speed (units/s) · legMin/legMax: shortest and longest flight
