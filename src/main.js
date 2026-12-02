@@ -157,7 +157,7 @@ const Sound = {
     s.buffer = this.lib[k]; s.loop = loop; g.gain.value = vol; s.connect(g).connect(this.bus[bus]); s.start(t); s.gainNode = g;
     if (bus === 'vo') {   // duck the music under the voice
       (this.voSrcs = this.voSrcs || []).push(s);
-      const m = this.bus.music.gain; m.setTargetAtTime(.2, t, .12); m.setTargetAtTime(.55, t + s.buffer.duration, .5);
+      const m = this.bus.music.gain; m.setTargetAtTime(.3, t, .12); m.setTargetAtTime(.55, t + s.buffer.duration, .5);
     }
     return s;
   },
@@ -168,13 +168,13 @@ const Sound = {
     if (this.amb || !this.has('amb-space')) return false;
     this.amb = this.play('amb-space', { bus: 'music', loop: true, vol: 0 });
     const g = this.amb.gainNode.gain, t = this.ctx.currentTime;
-    g.setValueAtTime(0, t); g.linearRampToValueAtTime(.7, t + 3);
+    g.setValueAtTime(0, t); g.linearRampToValueAtTime(.35, t + 3);   // a texture under the music, not over it
     return true;
   },
   /* background music: a quiet looping bed from the title screen to the end card (public/audio/bgm, rendered in code by
      scripts/render-bgm.cjs). Browsers only let sound start after a gesture, so this is tried at load (allowed where the browser
      permits autoplay) and again on every tap or key press until it plays. */
-  BGM_VOL: .34,   // "Our Expanse" is fuller than the old pad loop: sit it lower under the voice
+  BGM_VOL: 1,   // music sits about 9 dB under the voice between lines and ~14 dB under it while a line plays (was ~26 dB: inaudible on phones)
   startBgm() {
     if (this.bgm || !this.has('bgm') || this.ctx.state !== 'running') return false;
     this.bgm = this.play('bgm', { bus: 'music', loop: true, vol: 0 });
@@ -1400,12 +1400,26 @@ function popSkillCue(i) {
 // staged progress: 0 before `start`, eases out to 1 over `len` (both in build units)
 const stage = (b, start, len) => { const x = MathUtils.clamp((b - start) / len, 0, 1); return 1 - Math.pow(1 - x, 3); };
 const flash = (b, at) => Math.exp(-Math.pow((b - at) / .035, 2));
+/* phones, opening shot: the portrait camera looks straight down the route, so every planet stacks into one band.
+   Show only the first destination there; the rest grow into place once the rocket reaches it (the camera is close in by then). */
+const lineupHidden = () => isPortrait() && (current <= 0 || (current === 1 && !!leg && leg.to === 1));   // through the launch leg too
+function updateLineup(dt) {
+  const hide = lineupHidden();
+  planets.forEach((p, i) => {
+    if (i === 0) return;
+    const to = hide ? 0 : 1, r = p.reveal ?? to;
+    p.reveal = r + (to - r) * Math.min(1, dt * (hide ? 8 : 1.6 + i * .25));   // later stops arrive a beat after earlier ones
+    if (p.reveal < .002) { p.group.visible = false; return; }
+    p.group.visible = true;
+    const x = p.reveal; p.group.scale.setScalar(x >= .999 ? 1 : 1 + 2.2 * Math.pow(x - 1, 3) + 1.2 * Math.pow(x - 1, 2));   // ease-out-back
+  });
+}
 function updateSkillCues(dt, t) {
   // one focal point: during the tour a cue shows only at (and on the way to) its own planet; all show at the start and the finale
-  const all = current <= 0;   // all four at the start only; the finale stays clean
+  const all = current <= 0, lone = lineupHidden();   // all at the start (phones: only the first stop's); the finale stays clean
   cues.forEach((g, k) => {
     if (!g) return;
-    g.visible = !!((all && !leg) || current === k + 1 || (leg && leg.to === k + 1));   // three.js hides only on === false
+    g.visible = !!((all && !leg && !(lone && k > 0)) || current === k + 1 || (leg && leg.to === k + 1));   // three.js hides only on === false
     if (!g.visible) return;
     g.scale.setScalar(g.userData.base * (.88 + .12 * stage(g.userData.pop, 0, .5)));
     g.userData.tick(dt, t, current === k + 1 || !!(leg && leg.to === k + 1));
@@ -2506,6 +2520,7 @@ function frame(now) {
   updateExhaust(dt);
   updateWarp(dt);
   updateBird(dt, t);
+  updateLineup(dt);
   updateSkillCues(dt, t);
   updateRings(dt);
   updateRoute(t);
