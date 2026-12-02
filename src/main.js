@@ -66,7 +66,7 @@ const Sound = {
   FILES: ['bgm', 'sfx-scan', 'sfx-granted', 'vo-granted', 'vo-brief-dest', 'sfx-scramble', 'vo-brief-1', 'vo-brief-2', 'sfx-route', 'vo-brief-skills',
     'sfx-shatter', 'sfx-impact', 'sfx-door', 'sfx-warp', 'amb-space', 'vo-welcome', 'sfx-flyby',
     'vo-1', 'sfx-mechanics', 'vo-2', 'sfx-electronics', 'vo-3', 'sfx-robotics', 'vo-4', 'sfx-ai', 'vo-5', 'sfx-design', 'vo-6', 'sfx-entrepreneurship',
-    'vo-closing', 'sfx-finale'],
+    'vo-closing', 'sfx-finale', 'vo-finale'],
   raw: {}, lib: {}, queue: [], fetching: 0, decoding: 0, tries: {}, waits: [],
   // Ogg Opus where it is safe, MP3 on Safari and every iPhone/iPad browser (WebKit's Opus decoding varies by version)
   // and in the offline single-file build, which embeds MP3 only
@@ -83,7 +83,9 @@ const Sound = {
   preload() { if (this.started) return; this.started = true; this.queue = this.FILES.map(k => [k, this.fmt]); this.pump(); },
   // at most 4 downloads and 2 decodes at a time, highest priority first: light on memory and bandwidth on phones
   pump() {
-    while (this.fetching < 4 && this.queue.length) this.load(...this.queue.shift());
+    // the music downloads alone first (it is the first thing heard, and phones share little bandwidth); then four at a time
+    const cap = this.bgmIn ? 4 : 1;
+    while (this.fetching < cap && this.queue.length) this.load(...this.queue.shift());
     if (this.decoding >= 2 || !this.decoder()) return;
     const k = this.FILES.find(f => this.raw[f]) || Object.keys(this.raw)[0];
     if (k) { this.decode(k); this.pump(); }
@@ -91,7 +93,7 @@ const Sound = {
   load(k, fmt) {
     this.fetching++;
     fetch(assetUrl(`audio/${k}.${fmt}`)).then(r => r.ok ? r.arrayBuffer() : null).then(b => { if (b) this.raw[k] = { b, fmt }; else this.fail(k, fmt); })
-      .catch(() => this.fail(k, fmt)).finally(() => { this.fetching--; this.pump(); });
+      .catch(() => this.fail(k, fmt)).finally(() => { this.fetching--; if (k === 'bgm' && (this.raw.bgm || fmt === 'mp3')) this.bgmIn = true; this.pump(); });
   },
   // Opus refused: get the MP3; a network or decode hiccup: one more try a moment later
   fail(k, fmt) {
@@ -179,7 +181,7 @@ const Sound = {
     if (this.bgm || !this.has('bgm') || this.ctx.state !== 'running') return false;
     this.bgm = this.play('bgm', { bus: 'music', loop: true, vol: 0 });
     const g = this.bgm.gainNode.gain, t = this.ctx.currentTime;
-    g.setValueAtTime(0, t); g.linearRampToValueAtTime(this.BGM_VOL, t + 2.5);
+    g.setValueAtTime(.0001, t); g.exponentialRampToValueAtTime(this.BGM_VOL, t + .9);   // heard straight away (a slow linear fade read as lag on phones)
     return true;
   },
   set(on) { this.on = on; if (this.master) this.master.gain.setTargetAtTime(on ? .55 : 0, this.ctx.currentTime, .05); },
@@ -2288,17 +2290,18 @@ function lightPlanet(k) {
   gsap.timeline().to(u, { value: 2.8, duration: .35, ease: 'power2.out' }).to(u, { value: 1.7, duration: 1.2, ease: 'power2.inOut' });
   Sound.blip(620 + k * 140, .2, 'sine', .05);
 }
+let finaleCall = null;
 function startRoute(instant) {
   if (!route || !renderer) { showFinale(); return; }   // 2D tour (no WebGL, or the 3D build failed)
   route.group.visible = true; route.lit = route.uk.map(() => false); bird.visible = false;
   if (instant) { route.prog = 1; route.uk.forEach((u, k) => { route.lit[k] = true; planets[k].atmoMat.uniforms.k.value = 1.7; }); rocket.visible = false; showFinale(); return; }
   rocket.visible = true; R.mode = 'route';
   Sound.play('sfx-flyby', { vol: .8 });
+  finaleCall?.kill(); finaleCall = gsap.delayedCall(2.6, showFinale);   // the closing line comes in over the last planets lighting up, no silent gap
   gsap.fromTo(route, { prog: 0 }, { prog: 1, duration: 4.4, ease: 'power1.inOut', onComplete: () => {
     rocket.visible = false;   // it streaks off the end of the route
     gsap.timeline().set(route.flash.material, { opacity: 1 }).fromTo(route.flash.scale, { x: .01, y: .01 }, { x: 26, y: 26, duration: .5, ease: 'expo.out' }, 0)
       .to(route.flash.material, { opacity: 0, duration: 1.2, ease: 'power2.out' }, .15);
-    showFinale();
   } });
 }
 function updateRoute(t) {
@@ -2581,7 +2584,7 @@ function afterDoor() {
   state.inSpace = true;
   if (renderer && R.mode === 'intro') { R.mode = 'hover'; }
   if (bird.userData) { bird.visible = true; bird.userData.u = .3; bird.userData.hist.length = 0; }
-  $('#top').classList.add('show');
+  // no corner HUD in space (logo plate + sound pill removed on request): the flight plays full-frame
   current = 0; setAccent(0);
   Sound.vo('vo-welcome', .3);
   startTour();
@@ -2689,6 +2692,7 @@ function showClosing() {
   c.hidden = false; document.body.classList.add('closing');
   gsap.to('#launch', { opacity: 0, duration: .6, ease: 'power2.in' });
   Sound.play('sfx-finale', { vol: .75, when: .5 });
+  Sound.vo('vo-finale', REDUCED ? 1.1 : 2.5);   // "SKAI Space" as the letters land
   if (REDUCED) { gsap.set(c, { opacity: 1 }); return; }
   // the chidiya: the bird's wing feathers fan out from where they meet the body, then keep flapping
   const PIVOT = [505, 520];   // in logo units (skai-logo.svg viewBox)
@@ -2716,7 +2720,7 @@ function showClosing() {
   gsap.to('.cr2', { rotation: -360, duration: 70, repeat: -1, ease: 'none', svgOrigin: '200 200' });
 }
 function hideFinale() {
-  closingCall?.kill(); closingCall = null;
+  closingCall?.kill(); closingCall = null; finaleCall?.kill(); finaleCall = null;
   const l = $('#launch'); if (!l.classList.contains('show')) return;
   gsap.killTweensOf(l);
   gsap.to(l, { opacity: 0, duration: .35, ease: 'power2.in', onComplete: () => l.classList.remove('show') });
