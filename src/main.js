@@ -33,6 +33,7 @@ function updateStats(raw) {
   statsN = 0; statsT = 0;
 }
 // the offline single-file build embeds its media and lists it here (see scripts/build-single.mjs)
+const AUDIO_V = typeof __AUDIO_V__ !== 'undefined' ? __AUDIO_V__ : {};   // content hashes (vite.config.js) so a changed file never plays from an old cache
 const assetUrl = u => (window.SKAI_ASSETS && window.SKAI_ASSETS[u]) || u;
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -92,7 +93,7 @@ const Sound = {
   },
   load(k, fmt) {
     this.fetching++;
-    fetch(assetUrl(`audio/${k}.${fmt}`)).then(r => r.ok ? r.arrayBuffer() : null).then(b => { if (b) this.raw[k] = { b, fmt }; else this.fail(k, fmt); })
+    fetch(assetUrl(`audio/${k}.${fmt}`) + (window.SKAI_ASSETS ? '' : `?v=${AUDIO_V[`${k}.${fmt}`] || ''}`)).then(r => r.ok ? r.arrayBuffer() : null).then(b => { if (b) this.raw[k] = { b, fmt }; else this.fail(k, fmt); })
       .catch(() => this.fail(k, fmt)).finally(() => { this.fetching--; if (k === 'bgm' && (this.raw.bgm || fmt === 'mp3')) this.bgmIn = true; this.pump(); });
   },
   // Opus refused: get the MP3; a network or decode hiccup: one more try a moment later
