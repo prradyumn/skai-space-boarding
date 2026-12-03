@@ -1978,7 +1978,6 @@ function rocketTexture(c, S = 2048, dir = 1) {
     x.save(); x.translate(u * k, Y(1.25)); x.rotate(-dir * Math.PI / 2); x.textAlign = 'center';
     x.fillStyle = '#0A2D94'; x.font = `700 ${100 * k}px "Chakra Petch", Arial, sans-serif`; x.textBaseline = 'middle'; x.fillText('SKAI', 0, 0);
     x.font = `600 ${24 * k}px "Chakra Petch", Arial, sans-serif`; x.fillStyle = '#FCA01B'; x.fillText('SK-1 · LAUNCHPAD', 0, 60 * k);
-    x.font = `600 ${17 * k}px "Chakra Petch", Arial, sans-serif`; x.fillStyle = '#17355F'; x.fillText('BY CONVEGENIUS', 0, -56 * k);
     x.restore();
   });
   return c;
