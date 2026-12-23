@@ -2803,7 +2803,7 @@ function showFinale() {
   if (REDUCED) return;
   gsap.fromTo('.fin-line .mask>span', { yPercent: 110 }, { yPercent: 0, duration: 1.1, stagger: .55, ease: 'expo.out', delay: .25 });
 }
-// a separate end card: SKAI logo at the centre inside the scanner's rings, the link and a replay below
+// a separate end card: SKAI logo at the centre inside the scanner's rings
 function showClosing() {
   const c = $('#closing'); if (!c.hidden) return;
   c.hidden = false; document.body.classList.add('closing');
@@ -2826,7 +2826,6 @@ function showClosing() {
     .fromTo('.clb-dot', { scale: 0, opacity: 0, transformOrigin: '50% 50%' }, { scale: 1, opacity: 1, duration: .6, ease: 'back.out(3)' }, 2.75)
     .fromTo('.clb-space', { x: -40, opacity: 0 }, { x: 0, opacity: 1, duration: .9, ease: 'expo.out' }, 2.8)
     .fromTo('.clb-tag', { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: .9, ease: 'expo.out' }, 3.0)
-    .fromTo('.cl-actions > *', { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: 1, stagger: .12, ease: 'expo.out' }, 3.2)
     .add(() => { state.rendering = false; }, 1.2)   // the 3D world is fully covered now: let the GPU rest
     .add(() => {   // idle: the bird bobs on the air and its wing ripples, feather by feather
       gsap.to('.clb-wing, .clb-body', { y: -14, duration: 2.2, yoyo: true, repeat: -1, ease: 'sine.inOut' });
@@ -2913,7 +2912,6 @@ function syncSound() {
 function initInput() {
   // gentle mouse parallax only; the tour itself needs no input
   addEventListener('pointermove', e => { state.tmx = (e.clientX / innerWidth - .5) * 2; state.tmy = (e.clientY / innerHeight - .5) * 2; });
-  $('#replay').addEventListener('click', () => location.reload());
   if (KIOSK) {
     let idle = 0; const bump = () => { idle = 0; };
     ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => addEventListener(ev, bump, { passive: true }));
