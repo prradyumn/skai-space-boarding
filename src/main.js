@@ -2164,6 +2164,15 @@ function buildHolo() {
   el.querySelectorAll('img').forEach(i => i.decode?.().catch(() => {}));
   holo = { el, q: s => el.querySelector(s), tl: null };
 }
+// the end card for a school visit: SKAI | school, two matching portholes with a hairline between them
+function buildSchoolClosing() {
+  const skai = $('.cl-mark'), row = document.createElement('div'); row.className = 'cl-duo';
+  const line = document.createElement('i'); line.className = 'cl-line'; line.setAttribute('aria-hidden', 'true');
+  const mark = document.createElement('div'); mark.className = 'cl-mark';
+  const rings = skai.querySelector('.cl-rings').cloneNode(true); rings.querySelector('.clb').remove();
+  const im = new Image(...SCHOOL.size); im.className = 'cl-crest'; im.alt = SCHOOL.name; im.src = schoolUrl('logo'); im.decode?.().catch(() => {});
+  mark.append(rings, im); skai.replaceWith(row); row.append(skai, line, mark);
+}
 const _hp = new Vector3();
 function hullPoint() { _hp.copy(R.pos).addScaledVector(R.fwd, .12 * RS).project(camera); return [(_hp.x * .5 + .5) * innerWidth, (-_hp.y * .5 + .5) * innerHeight]; }   // the crest's spot on the hull, in page pixels
 function updateHolo() {
@@ -2824,6 +2833,8 @@ function showClosing() {
       gsap.to('.clb-body', { rotation: -2.5, transformOrigin: '30% 85%', duration: 2.2, yoyo: true, repeat: -1, ease: 'sine.inOut' });
       gsap.to(feathers, { rotation: (i) => -4 - i * .9, duration: .75, yoyo: true, repeat: -1, ease: 'sine.inOut', stagger: { each: .07 } });
     }, 3.3);
+  if (SCHOOL) tl.fromTo('.cl-line', { scaleY: 0, opacity: 0 }, { scaleY: 1, opacity: 1, duration: 1.2, ease: 'expo.out' }, 1.0)
+    .fromTo('.cl-crest', { y: 26, scale: .86, opacity: 0 }, { y: 0, scale: 1, opacity: 1, duration: 1.3, ease: 'expo.out' }, 1.5);
   gsap.to('.cr1', { rotation: 360, duration: 120, repeat: -1, ease: 'none', svgOrigin: '200 200' });
   gsap.to('.cr2', { rotation: -360, duration: 70, repeat: -1, ease: 'none', svgOrigin: '200 200' });
 }
@@ -3019,7 +3030,7 @@ async function boot() {
   bootStep(.35, 'Loading star charts'); await nextFrame();
   $('#srValues').innerHTML = '<h2>SKAI Space</h2><p>2040. The jobs of tomorrow don’t have names yet. How do you prepare for a world no one can map?</p>' + CONFIG.values.map(v => `<p>${SKILLS[v.skill] ? SKILLS[v.skill].name + ': ' : ''}${v.line.join(' ')}</p>`).join('');
   // the lock is ready almost at once; the 3D world is not needed until the door opens
-  if (SCHOOL) buildHolo();
+  if (SCHOOL) { buildHolo(); buildSchoolClosing(); }
   initLock(); initInput();
   entranceTl?.pause(0);   // the lock's entrance waits for the loading screen
   sceneReady = buildScene();

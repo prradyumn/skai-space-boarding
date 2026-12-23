@@ -355,11 +355,17 @@ body.closing #sound{opacity:0;pointer-events:none}
 .cr3{stroke:rgba(23,189,224,.5);stroke-width:1}
 /* the full SKAI logo sits on a white porthole so its own blues stay true */
 .cl-disc{fill:var(--white);filter:drop-shadow(0 0 22px rgba(23,189,224,.45))}
+/* school visit: SKAI | school side by side, the same size, with a hairline between */
+.cl-duo{display:flex;align-items:center;justify-content:center;gap:clamp(6px,1.6vw,28px)}
+.cl-duo .cl-mark{width:min(520px,60vh,43vw);flex:none}
+.cl-line{flex:none;width:1px;height:min(260px,30vh,24vw);background:linear-gradient(transparent,rgba(247,251,255,.6) 22% 78%,transparent)}
+.cl-crest{position:relative;top:3%;width:47.5%;height:auto}
+@media (max-width:600px) and (orientation:portrait){ .cl-duo{gap:0;margin:0 -16px} .cl-duo .cl-mark{width:48.5vw} .cl-duo .cr1{display:none} .cl-line{height:34vw} }
 .cl-actions{display:flex;flex-direction:column;align-items:center;gap:18px}
 .cl-replay{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;color:var(--sky);font-size:12px;letter-spacing:.16em;opacity:.8}
 .cl-replay:hover{opacity:1;color:var(--white)}
 .cl-replay svg{width:14px;height:14px}
-@media (max-height:500px) and (min-aspect-ratio:9/10){ .cl-mark{width:min(300px,66vh)} .cl-center{gap:14px} .cl-actions{flex-direction:row} }
+@media (max-height:500px) and (min-aspect-ratio:9/10){ .cl-mark,.cl-duo .cl-mark{width:min(300px,66vh,43vw)} .cl-center{gap:14px} .cl-actions{flex-direction:row} }
 
 /* ---------- loading screen: the SKAI logo inside a progress dial, the same language as the scanner ---------- */
 #boot{position:fixed;inset:0;z-index:300;display:grid;place-items:center;transition:opacity .6s var(--ease);
