@@ -2163,9 +2163,6 @@ function buildHolo() {
   document.body.appendChild(el);
   el.querySelectorAll('img').forEach(i => i.decode?.().catch(() => {}));
   holo = { el, q: s => el.querySelector(s), tl: null };
-  // the closing screen carries the crest too, on a white plate under the SKAI mark
-  const pl = document.createElement('div'); pl.className = 'cl-school'; pl.innerHTML = `<img alt="${SCHOOL.name}" src="${schoolUrl('logo')}" width="${SCHOOL.size[0]}" height="${SCHOOL.size[1]}">`;
-  $('.cl-actions').prepend(pl);
 }
 const _hp = new Vector3();
 function hullPoint() { _hp.copy(R.pos).addScaledVector(R.fwd, .12 * RS).project(camera); return [(_hp.x * .5 + .5) * innerWidth, (-_hp.y * .5 + .5) * innerHeight]; }   // the crest's spot on the hull, in page pixels
