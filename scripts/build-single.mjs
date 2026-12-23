@@ -11,7 +11,8 @@ const r = await build({
 const js = r.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 // media the page fetches or uses in WebGL is embedded, because browsers block both for pages opened from disk
 const media = {};
-for (const dir of ['audio', 'earth']) {
+const schools = fs.existsSync('public/schools') ? fs.readdirSync('public/schools').filter(d => !d.startsWith('.')).map(d => `schools/${d}`) : [];
+for (const dir of ['audio', 'earth', ...schools]) {
   if (!fs.existsSync(`public/${dir}`)) continue;
   for (const f of fs.readdirSync(`public/${dir}`)) {
     // MP3 (plays everywhere) and WebP; the Ogg copies are only for the hosted build
@@ -27,5 +28,5 @@ fs.rmSync('dist-single', { recursive: true, force: true });   // generated folde
 fs.mkdirSync('dist-single', { recursive: true });
 fs.writeFileSync('dist-single/skai-space.html', html);
 // everything in public/ (brand logo, self-hosted fonts, favicon, preview image) ships next to the page
-fs.cpSync('public', 'dist-single', { recursive: true, filter: src => !/public\/(audio|earth)(\/|$)/.test(src) });   // audio and Earth maps are embedded
+fs.cpSync('public', 'dist-single', { recursive: true, filter: src => !/public\/(audio|earth|schools)(\/|$)/.test(src) });   // audio, Earth maps and school logos are embedded
 console.log(`dist-single/skai-space.html  ${(html.length / 1024).toFixed(0)} KB`);

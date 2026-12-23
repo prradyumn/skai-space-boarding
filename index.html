@@ -317,6 +317,25 @@ body.closing #sound{opacity:0;pointer-events:none}
 }
 @media (max-height:500px) and (min-aspect-ratio:9/10){ #brief.wide{height:90vh;width:94vw} .bf-sk-head{margin-bottom:10px} .bf-sk-title{font-size:18px} .bf-sk{font-size:11.5px;padding:5px 8px} .bf-sks{gap:5px} .bf-g{gap:7px} }
 @media (max-height:500px) and (min-aspect-ratio:9/10){ #brief{height:86vh;top:52%} .bf-year{font-size:clamp(56px,22vh,110px)} .bf-jobs{gap:4px 20px} .bf-line{font-size:clamp(18px,6vh,30px);margin-top:10px} .bf-q{font-size:clamp(24px,8vh,44px)} .bf-route{max-height:58vh} }
+/* ---------- partner school (?school=…): launch hologram + crest on the closing screen ---------- */
+#holo{position:fixed;inset:0;z-index:16;pointer-events:none;overflow:hidden;perspective:1100px}
+#holo[hidden]{display:none}
+.ho-beam{position:absolute;inset:0;width:100%;height:100%;mix-blend-mode:screen;opacity:0}
+.ho-glint{position:absolute;left:0;top:0;width:0;height:0;opacity:0}
+.ho-glint:before{content:"";position:absolute;left:-34px;top:-34px;width:68px;height:68px;border-radius:50%;background:radial-gradient(closest-side,rgba(240,252,255,.95),rgba(95,212,240,.45) 35%,rgba(23,189,224,0))}
+.ho-card{position:absolute;left:37%;top:50%;height:min(58vh,640px)}
+#holo.p .ho-glint:before{left:-17px;top:-17px;width:34px;height:34px}
+#holo.p .ho-card{left:32%;top:52%;height:auto;width:min(55vw,26vh)}
+.ho-in,.ho-base,.ho-light,.ho-lines{position:absolute;inset:0;width:100%;height:100%}
+.ho-halo{position:absolute;left:-8.07%;top:-6.59%;width:116.14%;height:113.18%}
+.ho-bird{position:absolute}
+.ho-light,.ho-lines{-webkit-mask-size:100% 100%;mask-size:100% 100%}
+.ho-light{background:linear-gradient(#d9f7ff,#4fcdec)}
+.ho-lines{background:repeating-linear-gradient(rgba(215,245,255,.9) 0 1px,transparent 1px 4px)}
+.ho-scan{position:absolute;left:-12%;right:-12%;height:3px;border-radius:3px;background:linear-gradient(90deg,transparent,#dff8ff 20% 80%,transparent);box-shadow:0 0 18px 4px rgba(23,189,224,.65);opacity:0}
+.cl-school{padding:12px 16px;border-radius:16px;background:var(--white);box-shadow:0 0 22px rgba(23,189,224,.3)}
+.cl-school img{display:block;height:clamp(72px,12.5vh,124px);width:auto}
+
 /* ---------- closing screen: a dedicated end card, SKAI logo at the centre ---------- */
 #closing{position:fixed;inset:0;z-index:45;display:grid;place-items:center;overflow:hidden;opacity:0;
   background:radial-gradient(120% 90% at 50% 45%,#0b1f5c 0%,#071440 40%,#040a24 75%,#03081c 100%)}
@@ -342,7 +361,7 @@ body.closing #sound{opacity:0;pointer-events:none}
 .cl-replay{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;color:var(--sky);font-size:12px;letter-spacing:.16em;opacity:.8}
 .cl-replay:hover{opacity:1;color:var(--white)}
 .cl-replay svg{width:14px;height:14px}
-@media (max-height:500px) and (min-aspect-ratio:9/10){ .cl-mark{width:min(300px,66vh)} .cl-center{gap:14px} .cl-actions{flex-direction:row} }
+@media (max-height:500px) and (min-aspect-ratio:9/10){ .cl-mark{width:min(300px,66vh)} .cl-center{gap:14px} .cl-actions{flex-direction:row} .cl-school{padding:7px 10px;border-radius:12px} .cl-school img{height:54px} }
 
 /* ---------- loading screen: the SKAI logo inside a progress dial, the same language as the scanner ---------- */
 #boot{position:fixed;inset:0;z-index:300;display:grid;place-items:center;transition:opacity .6s var(--ease);

@@ -7,7 +7,7 @@ import {
   LatheGeometry, CylinderGeometry, ConeGeometry, ExtrudeGeometry, TorusGeometry, PointLight,
   WebGLCubeRenderTarget, CubeCamera, InstancedMesh, DodecahedronGeometry, BoxGeometry, Object3D, MeshBasicMaterial, PlaneGeometry, PMREMGenerator,
   TextureLoader, NoColorSpace, MeshPhysicalMaterial, TubeGeometry, InstancedBufferAttribute, WebGLRenderTarget, HalfFloatType, OrthographicCamera,
-  LinearMipmapLinearFilter, LinearFilter, RepeatWrapping
+  Quaternion, LinearMipmapLinearFilter, LinearFilter, RepeatWrapping
 } from 'three';
 import { Lensflare, LensflareElement } from 'three/examples/jsm/objects/Lensflare.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -18,11 +18,13 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import { gsap } from 'gsap';
 
-import { CONFIG, SKILLS, SKILL_GROUPS } from './config.js';
+import { CONFIG, SKILLS, SKILL_GROUPS, SCHOOLS } from './config.js';
 
 const KIOSK = location.hash === '#kiosk';
 // ?capture: fixed full quality for recording the promo video frame by frame (no adaptive resolution)
 const CAPTURE = new URLSearchParams(location.search).has('capture');
+// ?school=<key>: brands this visit for a partner school (SCHOOLS in config.js)
+const SCHOOL = (() => { const k = (new URLSearchParams(location.search).get('school') || '').toLowerCase(); return Object.prototype.hasOwnProperty.call(SCHOOLS, k) ? { key: k, ...SCHOOLS[k] } : null; })();
 const STATS = new URLSearchParams(location.search).has('stats');   // ?stats: resolution, tier and fps on screen
 let statsEl = null, statsN = 0, statsT = 0;
 function updateStats(raw) {
@@ -1976,7 +1978,8 @@ function rocketTexture(c, S = 2048, dir = 1) {
   });
   // lettering, on both sides of the hull, both reading the same way (centred, so the two paint jobs line up)
   [256, 768].forEach(u => {
-    x.save(); x.translate(u * k, Y(1.25)); x.rotate(-dir * Math.PI / 2); x.textAlign = 'center';
+    x.save(); x.translate(u * k, Y(SCHOOL ? 1.06 : 1.25)); if (SCHOOL) x.scale(.88, .88);   // the school crest sits nearer the nose
+    x.rotate(-dir * Math.PI / 2); x.textAlign = 'center';
     x.fillStyle = '#0A2D94'; x.font = `700 ${100 * k}px "Chakra Petch", Arial, sans-serif`; x.textBaseline = 'middle'; x.fillText('SKAI', 0, 0);
     x.font = `600 ${24 * k}px "Chakra Petch", Arial, sans-serif`; x.fillStyle = '#FCA01B'; x.fillText('SK-1 · LAUNCHPAD', 0, 60 * k);
     x.restore();
@@ -2034,6 +2037,7 @@ function buildRocket() {
   const L = 3.35, rad = y => y < .14 ? .32 + .09 * (y / .14) : y < .5 ? .41 + .03 * ((y - .14) / .36) : y < 1.9 ? .44 : .44 * Math.pow(Math.max(0, Math.cos((y - 1.9) / 1.45 * Math.PI / 2)), .8);
   const prof = []; for (let j = 0; j <= 128; j++) { const y = j / 128 * (L - .04); prof.push(new Vector2(Math.max(rad(y), j === 128 ? 0 : .002), y)); }
   inner.add(new Mesh(new LatheGeometry(prof, 96), skin));
+  if (SCHOOL) buildCrest(inner);
   // chrome nose tip and interstage rings
   const tip = new Mesh(new ConeGeometry(.045, .12, 24), chrome); tip.position.y = L - .03; inner.add(tip);
   [.62, 1.98, 2.95].forEach(y => { const ring = new Mesh(new TorusGeometry(rad(y) + .004, .011, 8, 96), chrome); ring.rotation.x = Math.PI / 2; ring.position.y = y; inner.add(ring); });
@@ -2111,6 +2115,111 @@ function buildRocket() {
   rocket.scale.setScalar(RS);
   rocket.visible = false;
   scene.add(rocket);
+}
+
+/* ---------- partner school: crest on the hull + hologram at launch ---------- */
+const schoolUrl = f => assetUrl(`schools/${SCHOOL.key}/${f}.webp`);
+let crest = null;
+// one decal on each side of the hull; its picture turns so the crest stays upright on screen whichever way the rocket points
+function buildCrest(inner) {
+  const S = 768, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const tx = new CanvasTexture(cv); tx.colorSpace = SRGBColorSpace; tx.anisotropy = 8; tx.center.set(.5, .5);
+  const mat = new MeshPhysicalMaterial({ map: tx, transparent: true, opacity: 0, metalness: .1, roughness: .42, clearcoat: .7, clearcoatRoughness: .18, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, emissive: 0xffffff, emissiveMap: tx, emissiveIntensity: .12 });
+  const r = .4455, sz = .5;
+  [Math.PI / 2, Math.PI * 1.5].forEach(a => { const m = new Mesh(new CylinderGeometry(r, r, sz, 24, 1, true, a - sz / r / 2, sz / r), mat); m.position.y = 1.69; inner.add(m); });
+  crest = { mat, tx, rot: 0, to: 0 };
+  const im = new Image(); im.onload = () => { const [w, h] = SCHOOL.size, k = S * .98 / Math.hypot(w, h) * 1.24, x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(im, (S - w * k) / 2, (S - h * k) / 2, w * k, h * k); tx.needsUpdate = true; try { renderer?.initTexture(tx); } catch (e) {} };
+  im.src = schoolUrl('logo');
+}
+const _cn = new Vector3(), _ct = new Vector3();
+function updateCrest(dt) {
+  if (!crest || !rocket.visible) return;
+  _cn.set(0, 0, 1.7).applyMatrix4(rocket.matrixWorld).project(camera); _ct.set(0, 0, -1.6).applyMatrix4(rocket.matrixWorld).project(camera);
+  const dx = (_cn.x - _ct.x) * camera.aspect, dy = _cn.y - _ct.y, ax = Math.abs(dx), ay = Math.abs(dy);
+  if (ax > ay * 1.35) crest.to = dx > 0 ? Math.PI / 2 : -Math.PI / 2; else if (ay > ax * 1.35) crest.to = dy > 0 ? 0 : Math.PI;
+  let d = crest.to - crest.rot; d = Math.atan2(Math.sin(d), Math.cos(d));
+  crest.rot += d * Math.min(1, dt * 9); crest.tx.rotation = crest.rot;
+}
+// hovering at the start, roll the hull so a crest faces the camera
+const _hv = new Vector3(), _hq = new Quaternion();
+function crestRoll(dt) {
+  let want = 0;
+  if (R.mode === 'hover' && !leg) {
+    _hv.copy(camera.position).sub(rocket.position).applyQuaternion(_hq.copy(rocket.quaternion).invert());
+    want = Math.atan2(_hv.y, _hv.x); if (want > Math.PI / 2) want -= Math.PI; else if (want < -Math.PI / 2) want += Math.PI;
+  }
+  R.show = (R.show || 0) + (want - (R.show || 0)) * Math.min(1, dt * 2.6);
+  return R.show;
+}
+
+// the hologram is page graphics over the 3D view, so the school's colours stay exact and small text stays sharp
+let holo = null;
+function buildHolo() {
+  const el = document.createElement('div'); el.id = 'holo'; el.hidden = true; el.setAttribute('role', 'img'); el.setAttribute('aria-label', SCHOOL.name);
+  el.innerHTML = `<svg class="ho-beam" aria-hidden="true"><defs><linearGradient id="hoG" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#E9FAFF" stop-opacity=".75"/><stop offset=".25" stop-color="#5FD4F0" stop-opacity=".3"/><stop offset="1" stop-color="#17BDE0" stop-opacity=".05"/></linearGradient></defs><polygon fill="url(#hoG)"/></svg>
+    <div class="ho-glint"></div>
+    <div class="ho-card" style="aspect-ratio:${SCHOOL.size[0]}/${SCHOOL.size[1]}"><div class="ho-in"><img class="ho-halo" alt="" src="${schoolUrl('halo')}"><img class="ho-base" alt="" src="${schoolUrl(SCHOOL.birds.length ? 'base' : 'logo')}">${SCHOOL.birds.map((b, i) => `<img class="ho-bird" alt="" src="${schoolUrl('bird' + (i + 1))}" style="left:${b[0]}%;top:${b[1]}%;width:${b[2]}%;height:${b[3]}%">`).join('')}<div class="ho-light"></div><div class="ho-lines"></div></div><div class="ho-scan"></div></div>`;
+  el.querySelectorAll('.ho-light,.ho-lines').forEach(e => { e.style.webkitMaskImage = e.style.maskImage = `url("${schoolUrl('logo')}")`; });
+  document.body.appendChild(el);
+  el.querySelectorAll('img').forEach(i => i.decode?.().catch(() => {}));
+  holo = { el, q: s => el.querySelector(s), tl: null };
+  // the closing screen carries the crest too, on a white plate under the SKAI mark
+  const pl = document.createElement('div'); pl.className = 'cl-school'; pl.innerHTML = `<img alt="${SCHOOL.name}" src="${schoolUrl('logo')}" width="${SCHOOL.size[0]}" height="${SCHOOL.size[1]}">`;
+  $('.cl-actions').prepend(pl);
+}
+const _hp = new Vector3();
+function hullPoint() { _hp.copy(R.pos).addScaledVector(R.fwd, .12 * RS).project(camera); return [(_hp.x * .5 + .5) * innerWidth, (-_hp.y * .5 + .5) * innerHeight]; }   // the crest's spot on the hull, in page pixels
+function updateHolo() {
+  if (!holo?.tl || !renderer) return;
+  const [x, y] = hullPoint(), r = holo.q('.ho-card').getBoundingClientRect(), g = holo.q('#hoG');
+  const ex = r.left + r.width * .5;
+  holo.q('polygon').setAttribute('points', `${x},${y - 3} ${ex},${r.top + r.height * .04} ${ex},${r.bottom - r.height * .04} ${x},${y + 3}`);
+  g.setAttribute('x1', x); g.setAttribute('y1', y); g.setAttribute('x2', ex); g.setAttribute('y2', r.top + r.height / 2);
+  holo.q('.ho-glint').style.transform = `translate(${x}px,${y}px)`;
+}
+function endHolo() {
+  if (crest) crest.mat.opacity = 1;
+  if (!holo?.tl) return;
+  holo.tl.kill(); holo.tl = null; gsap.killTweensOf(holo.el.querySelectorAll('*')); holo.el.hidden = true;
+}
+function playHolo() {
+  if (!holo) return;
+  const { el, q } = holo, card = q('.ho-card'), birds = [...el.querySelectorAll('.ho-bird')].reverse();   // the one nearest the book leaves first
+  el.classList.toggle('p', isPortrait()); el.hidden = false;
+  gsap.set(card, { xPercent: -50, yPercent: -50 });
+  if (REDUCED || !renderer) {
+    gsap.set('.ho-light,.ho-lines,.ho-scan,.ho-beam,.ho-glint', { opacity: 0 });
+    holo.tl = gsap.timeline({ onComplete: endHolo }).fromTo(card, { opacity: 0 }, { opacity: 1, duration: .5 }).to(card, { opacity: 0, duration: .5 }, 3.6);
+    return;
+  }
+  const rise = birds.map(b => 62 - parseFloat(b.style.top));   // how far below its place the book is, in % of the logo
+  const H = card.offsetHeight / 100, tl = holo.tl = gsap.timeline({ onComplete: endHolo });
+  tl.add(() => Sound.play('sfx-scan', { vol: .4 }), .6)
+    .fromTo('.ho-glint', { opacity: 0 }, { opacity: 1, duration: .25 }, .6)
+    .fromTo('.ho-beam', { opacity: 0 }, { opacity: 1, duration: .5, ease: 'power2.out' }, .7)
+    // drawn in light from the bottom up, then the light gives way to the school's own colours
+    .fromTo('.ho-in', { clipPath: 'inset(100% -10% -10% -10%)' }, { clipPath: 'inset(-10% -10% -10% -10%)', duration: .95, ease: 'power2.inOut' }, .8)
+    .set('.ho-scan', { opacity: 1 }, .8).fromTo('.ho-scan', { top: '104%' }, { top: '-4%', duration: .95, ease: 'power2.inOut' }, .8)
+    .to('.ho-scan', { opacity: 0, duration: .2 }, 1.7)
+    .fromTo(card, { rotationY: 38, scale: .9 }, { rotationY: -5, scale: 1, duration: 1.5, ease: 'power3.out' }, .8)
+    .fromTo(card, { opacity: .35 }, { keyframes: [{ opacity: .9, duration: .07 }, { opacity: .45, duration: .05 }, { opacity: 1, duration: .09 }, { opacity: .6, duration: .05 }, { opacity: 1, duration: .12 }] }, .85)
+    .fromTo('.ho-light', { opacity: .85 }, { opacity: 0, duration: .7, ease: 'power2.inOut' }, 1.45)
+    .fromTo('.ho-lines', { opacity: .55 }, { opacity: .1, duration: .8 }, 1.45)
+    // the birds lift off the book, one after another
+    .fromTo(birds, { y: i => rise[i] * H, scale: .5, opacity: 0, rotation: i => i % 2 ? 10 : -10 }, { y: 0, scale: 1, opacity: 1, rotation: 0, duration: 1.05, stagger: .13, ease: 'power3.out' }, 1.35)
+    .to(birds.slice(-2), { scaleY: .72, duration: .17, yoyo: true, repeat: 5, ease: 'sine.inOut', stagger: .06 }, 2.0)
+    .to(card, { rotationY: 5, duration: 1.5, ease: 'sine.inOut' }, 2.4)
+    // and it folds back into the hull as the painted crest
+    .add(() => {
+      const [x, y] = hullPoint(), r = card.getBoundingClientRect();
+      tl.to(card, { x: x - (r.left + r.width / 2), y: y - (r.top + r.height / 2), scale: .07, rotationY: 0, duration: .55, ease: 'power3.in' }, 3.9);
+    }, 3.88)
+    .to('.ho-beam', { opacity: 0, duration: .5, ease: 'power2.in' }, 3.95)
+    .to('.ho-light', { opacity: .9, duration: .35, ease: 'power2.in' }, 4.05)
+    .add(() => { beat(.12); if (crest) gsap.timeline().to(crest.mat, { opacity: 1, duration: .12 }).fromTo(crest.mat, { emissiveIntensity: 1.1 }, { emissiveIntensity: .12, duration: .5, ease: 'power2.out' }, 0); }, 4.4)
+    .to(card, { opacity: 0, duration: .08 }, 4.4)
+    .to('.ho-glint', { scale: 2.6, duration: .12 }, 4.38)
+    .to('.ho-glint', { opacity: 0, duration: .3 }, 4.5);
 }
 
 function buildExhaust() {
@@ -2439,7 +2548,7 @@ function updateRocket(dt, t) {
   R.vel.subVectors(R.pos, R.prev).divideScalar(Math.max(dt, 1e-3)); R.prev.copy(R.pos);
   R.throttle += (R.target - R.throttle) * Math.min(1, dt * 3);
   rocket.position.copy(R.pos);
-  _o.copy(R.pos).add(R.fwd); rocket.lookAt(_o); rocket.rotateZ(R.bank);
+  _o.copy(R.pos).add(R.fwd); rocket.lookAt(_o); rocket.rotateZ(R.bank + (crest ? crestRoll(dt) : 0));
   const fl = .55 + R.throttle * .75 + Math.sin(t * 40) * .05;
   flame.scale.set(.75 + R.throttle * .3, .75 + R.throttle * .3, fl);
   flameMat.uniforms.time.value = t; flameMat.uniforms.th.value = R.throttle;
@@ -2531,6 +2640,7 @@ function frame(now) {
   if (constel && constel.group.visible) { constel.sm.uniforms.prog.value = constel.prog; constel.sm.uniforms.time.value = t; constel.lg.setDrawRange(0, Math.floor(constel.prog * constel.n)); }
   updateWhipAndFocus(dt);
   updateLivery();
+  updateCrest(dt); updateHolo();
   finish.uniforms.time.value = t;
   finish.uniforms.ca.value = (Q.touch ? 0 : .0004) + state.warp * .012 + (leg ? .0005 : 0);   // fringe mostly for the warp only
   watchFrameRate(raw);
@@ -2587,6 +2697,7 @@ function afterDoor() {
   // no corner HUD in space (logo plate + sound pill removed on request): the flight plays full-frame
   current = 0; setAccent(0);
   Sound.vo('vo-welcome', .3);
+  playHolo();   // partner school visits only
   startTour();
 }
 
@@ -2609,7 +2720,7 @@ function letterbox(on, instant) {
 function startTour() {
   tourCall?.kill();
   letterbox(true);
-  tourCall = gsap.delayedCall(REDUCED || !renderer ? 1.2 : CONFIG.tour.introHold, () => go(1));
+  tourCall = gsap.delayedCall(SCHOOL ? CONFIG.tour.schoolHold : REDUCED || !renderer ? 1.2 : CONFIG.tour.introHold, () => go(1));
 }
 // runs once the rocket has reached stop i (after a flight, or after an instant jump)
 function onArrive(i) {
@@ -2729,7 +2840,7 @@ function go(i) {
   i = MathUtils.clamp(i, 0, N_STOPS - 1);
   if (!state.inSpace) return;
   if (leg ? leg.to === i : i === current) return;
-  hideTagline();
+  hideTagline(); if (i > 0) endHolo();
   if (REDUCED || !renderer) {
     current = i; state.p = i; setAccent(i);
     if (renderer) {
@@ -2911,6 +3022,7 @@ async function boot() {
   bootStep(.35, 'Loading star charts'); await nextFrame();
   $('#srValues').innerHTML = '<h2>SKAI Space</h2><p>2040. The jobs of tomorrow don’t have names yet. How do you prepare for a world no one can map?</p>' + CONFIG.values.map(v => `<p>${SKILLS[v.skill] ? SKILLS[v.skill].name + ': ' : ''}${v.line.join(' ')}</p>`).join('');
   // the lock is ready almost at once; the 3D world is not needed until the door opens
+  if (SCHOOL) buildHolo();
   initLock(); initInput();
   entranceTl?.pause(0);   // the lock's entrance waits for the loading screen
   sceneReady = buildScene();

@@ -86,3 +86,9 @@ Before a public launch: replace the placeholder content if any remains, and chec
 ## Status
 
 Done: one-tap fingerprint scan, the 2040 briefing (ending on the 10 skills, which shatter into 3D cubes), detailed blast door, hyperspace, a self-playing rocket tour past six domain planets (tagline, badge, 3D cue and curved text ring each) with whip pans, main-character focus and flash beats, a route finale with the SKAI logo and a replay button, SKAI design system, responsive layouts (small phones to 1080p, phone landscape, notches), adaptive quality tiers, reduced motion, kiosk mode, a screen-reader text version, and Vercel-ready production settings.
+
+## Partner school visits
+
+Add `?school=<key>` to the address to brand a visit for a school, for example `/?school=vairams`. The rocket projects the school's logo as a hologram after the door opens, the logo folds onto the hull as a painted crest, and the closing screen shows it under the SKAI mark. Without the parameter the site is unbranded.
+
+To add a school: put `logo.webp` (transparent), `halo.webp` (pale outline, padded 8%) and, if parts of the logo move, `base.webp` + `bird1.webp`… in `public/schools/<key>/`, then add an entry to `SCHOOLS` in `src/config.js`. For a logo without moving parts set `birds: []`. `tour.schoolHold` sets how long the rocket waits while the hologram plays.

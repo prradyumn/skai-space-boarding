@@ -26,11 +26,21 @@ export const SKILL_GROUPS = [
   { name: 'Digital',  color: '#A9B1FF', skills: ['Computational thinking', 'Coding and algorithms'] }
 ];
 
+// Partner schools. Open the site with ?school=<key> to brand that visit: hologram at launch, crest on the rocket, crest on the closing screen.
+// Without the parameter nothing changes. Files live in public/schools/<key>/: logo (full), base (logo without the birds), halo (pale outline), bird1…n.
+// size: logo pixels · birds: where each bird sits in the logo, % [left, top, width, height], top bird first (leave [] for a logo without moving parts)
+export const SCHOOLS = {
+  vairams: {
+    name: 'Vairams Public School', size: [1140, 1397],
+    birds: [[49.649, 37.509, 17.719, 8.017], [45.965, 44.81, 17.544, 7.301], [41.053, 51.825, 20.351, 5.44], [37.193, 56.693, 26.316, 6.156]]
+  }
+};
+
 export const CONFIG = {
 
-  // Seconds. introHold: rocket hovers before the first flight · hold: time parked at each planet (at least the voice line)
+  // Seconds. introHold: rocket hovers before the first flight · schoolHold: the same, on a school visit (the hologram plays) · hold: time parked at each planet (at least the voice line)
   // speed: flight speed (units/s) · legMin/legMax: shortest and longest flight
-  tour: { introHold: 1.2, hold: 2.0, speed: 46, legMin: 2.6, legMax: 3.6 },
+  tour: { introHold: 1.2, schoolHold: 5.2, hold: 2.0, speed: 46, legMin: 2.6, legMax: 3.6 },
 
   // One planet per domain, in framework order. line: [first line, second line] (voice file vo-<n>) · skill: a key of SKILLS.
   // DRAFT lines (need sign-off): Electronics "Every circuit / starts with a spark." · Design "Imagine it. / Then build it."
